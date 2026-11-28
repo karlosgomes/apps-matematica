@@ -15,6 +15,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/closebrackets.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/comment/comment.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/runmode/runmode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/scroll/scrollpastend.min.js"></script>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/hint/show-hint.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/hint/show-hint.min.js"></script>
 <script>
@@ -668,8 +669,13 @@ plt.show()
       electricInput: py.electricInput, lineComment: py.lineComment, closeBrackets: py.closeBrackets, fold: py.fold
     };
   });
+  function subirLinha(cm) {
+    const l = Math.max(0, cm.getCursor().line - 3);
+    cm.scrollTo(null, cm.charCoords({ line: l, ch: 0 }, "local").top);
+  }
   const editor = CodeMirror.fromTextArea($("codigo"), {
     mode: "python-colab", lineNumbers: true, indentUnit: 4, tabSize: 4, matchBrackets: true, autoCloseBrackets: true, autofocus: true,
+    scrollPastEnd: true,   // a última linha pode subir até ao topo da caixa (pedido do utilizador, 2026-11-28)
     extraKeys: {
       Tab: cm => cm.somethingSelected() ? cm.indentSelection("add") : cm.replaceSelection("    "),
       "Shift-Tab": cm => cm.indentSelection("subtract"),
@@ -683,6 +689,8 @@ plt.show()
       "Ctrl-Enter": () => executar(), "Cmd-Enter": () => executar(),
       "Ctrl-/": "toggleComment", "Cmd-/": "toggleComment", "Shift-Ctrl-7": "toggleComment",   // Ctrl+/ (teclado PT: Ctrl+Shift+7)
       "Ctrl-Space": cm => cm.showHint({ hint: sugestoes }),
+      // Ctrl+L: a linha do cursor sobe para perto do topo da caixa, com 3 linhas por cima (pedido do utilizador, 2026-11-28; usa o scrollPastEnd)
+      "Ctrl-L": cm => subirLinha(cm), "Cmd-L": cm => subirLinha(cm),
     },
   });
   // ---------- recuos visíveis: só no início das linhas (pedido do utilizador, 2026-11-21) ----------
@@ -1194,7 +1202,7 @@ ${body}
       pronto = true; btnExec.disabled = false; btnExec.textContent = "▶ Executar";
       if (!aCorrer) setEstado(/Interrompido/.test(estado.textContent) ? "Interrompido. Pronto para executar outra vez."
         : motor === "casio" ? "Pronto (MicroPython 1.9.4, como na calculadora CASIO: só os módulos da calculadora). Ctrl+Enter executa."
-        : "Pronto. Ctrl+Enter executa; Ctrl+Espaço completa o nome; Ctrl+/ comenta as linhas selecionadas.");
+        : "Pronto. Ctrl+Enter executa; Ctrl+Espaço completa o nome; Ctrl+/ comenta as linhas selecionadas; Ctrl+L sobe a linha do cursor para perto do topo.");
     }
     else if (m.tipo === "falhou") { console.error("Pyodide:", m.t); setEstado("Não foi possível carregar o Python. Verifique a ligação à Internet e recarregue a página.", "erro"); }
     else if (m.tipo === "out") escrever(m.t);
