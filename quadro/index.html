@@ -274,6 +274,7 @@ function agendaGuardar() {
     bdGuardar("aula", estadoAula()).catch(e => console.warn("Não guardou no navegador:", e));
   }, 700);
 }
+const embVistos = new Set(), EMB_L = 1000, EMB_A = 620;
 function aoMudar(elements, appState, files) {
   // tema (o do menu do Excalidraw) → mesma chave do weblog
   if (appState.theme !== temaAtual) {
@@ -289,6 +290,17 @@ function aoMudar(elements, appState, files) {
     if (e && e.type === "image" && e.customData && e.customData.latex != null) f = e;
   }
   if ((f && f.id) !== (selFx && selFx.id)) { selFx = f; avisa(); } else selFx = f;
+  // app incorporada nova (colada: o Excalidraw dá 560 × 840, ao alto) → deitada, 1000 × 620, com o mesmo centro
+  const emb = elements.filter(e => e.type === "embeddable" && !e.isDeleted && !embVistos.has(e.id));
+  if (emb.length) {
+    emb.forEach(e => embVistos.add(e.id));
+    const altos = new Set(emb.filter(e => Math.round(e.width) === 560 && Math.round(e.height) === 840).map(e => e.id));
+    if (altos.size) setTimeout(() => api.updateScene({
+      elements: api.getSceneElementsIncludingDeleted().map(e => !altos.has(e.id) ? e : newElementWith(e, {
+        x: e.x + (e.width - EMB_L) / 2, y: e.y + (e.height - EMB_A) / 2, width: EMB_L, height: EMB_A })),
+      captureUpdate: CaptureUpdateAction.NEVER
+    }), 0);
+  }
   // guardar só quando o desenho mudou (o onChange também chega com o rato a mexer)
   const a = `${cur}:${getSceneVersion(elements)}:${Object.keys(files).length}`;
   if (a !== assinatura) { assinatura = a; agendaGuardar(); }
