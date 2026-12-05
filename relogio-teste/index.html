@@ -154,7 +154,7 @@
 <div id="aviso" role="status"></div>
 <div class="barra">
   <button type="button" id="b-fixo" title="Fixar (esconder as setas, para projetar)">🔒</button>
-  <button type="button" id="b-som" title="Som: tocar ao entrar no laranja (20 min), no vermelho (10 min) e no fim">🔕</button>
+  <button type="button" id="b-som" title="Som: tocar ao entrar no cor de rosa (30 min), no laranja (20 min), no vermelho (10 min) e no fim">🔕</button>
   <button type="button" id="b-letra" title="Letra xkcd / letra normal">Aa</button>
   <button type="button" id="b-tema" title="Modo claro/escuro">☾</button>
   <button type="button" id="b-ecra" title="Ecrã inteiro">⛶</button>
@@ -242,8 +242,8 @@
   aplicaTema(S.escuro ?? matchMedia("(prefers-color-scheme: dark)").matches);
   $("b-tema").onclick = () => { S.escuro = !document.documentElement.classList.contains("escuro"); aplicaTema(S.escuro); guardar(); desenhar(); };
 
-  // ---------- som (botão 🔔): toca ao entrar no laranja, no vermelho e no fim ----------
-  // Sons sintetizados (Web Audio), sem ficheiros: laranja = 2 toques, vermelho = 3 toques, fim = sino de 3 notas a descer.
+  // ---------- som (botão 🔔): toca ao entrar no cor de rosa, no laranja, no vermelho e no fim ----------
+  // Sons sintetizados (Web Audio), sem ficheiros: cor de rosa = 1 toque suave, laranja = 2 toques, vermelho = 3 toques, fim = sino de 3 notas a descer.
   // O navegador só deixa tocar depois de um clique na página: ligar o som (ou clicar em qualquer sítio) desbloqueia-o.
   let audio = null;
   const ctxAudio = () => { if (!audio) { const A = window.AudioContext || window.webkitAudioContext; if (A) audio = new A(); }
@@ -259,7 +259,8 @@
   }
   function tocar(etapa) {
     const a = ctxAudio(); if (!a) return; const t = a.currentTime + 0.05;
-    if (etapa === "aviso") [0, 0.45].forEach(d => nota(t + d, 880, 1.2));
+    if (etapa === "rosa") nota(t, 659.25, 1.4, 0.3);                        // 1 toque suave (mi)
+    else if (etapa === "aviso") [0, 0.45].forEach(d => nota(t + d, 880, 1.2));
     else if (etapa === "fim") [0, 0.4, 0.8].forEach(d => nota(t + d, 1046.5, 1.1, 0.45));
     else if (etapa === "terminou") [[0, 1046.5], [0.55, 784], [1.1, 523.25]].forEach(([d, f]) => nota(t + d, f, 2.4, 0.5));
   }
@@ -362,7 +363,7 @@
     // som: só quando se passa para a etapa seguinte com o tempo a correr (não ao abrir a página nem ao mexer nas horas)
     const nova = seg < ini ? "antes" : seg < fim ? cls : "terminou";
     if (etapa !== null && nova !== etapa && ORDEM.indexOf(nova) > ORDEM.indexOf(etapa) && S.som && Date.now() - ajuste > 2000
-        && ["aviso", "fim", "terminou"].includes(nova)) tocar(nova);
+        && ["rosa", "aviso", "fim", "terminou"].includes(nova)) tocar(nova);
     etapa = nova;
   }
 
