@@ -62,6 +62,27 @@
   #fx .linha button.pri { background: var(--acc); border-color: var(--acc); color: #fff; font-weight: 600; }
   html.escuro #fx .linha button.pri { color: #121212; }
   #fx .linha button:disabled { opacity: .45; cursor: default; }
+  /* janela das aulas recentes */
+  #rec-fundo { position: fixed; inset: 0; z-index: 100; background: rgba(20, 20, 30, .25); display: grid; place-items: center; }
+  #rec-fundo[hidden] { display: none; }
+  #rec { --bg: #fff; --ink: #1d2130; --muted: #5b6475; --line: #d5d9e0; --soft: #f3f4f7; --acc: #6965db;
+         width: min(46rem, 94vw); max-height: 88vh; overflow: auto; background: var(--bg); color: var(--ink); border-radius: 12px;
+         padding: 1rem 1.1rem; box-shadow: 0 10px 40px rgba(0,0,0,.25); font: 1rem system-ui, sans-serif; }
+  html.escuro #rec { --bg: #232329; --ink: #e3e3e8; --muted: #a3abb9; --line: #3d3d45; --soft: #2e2d39; --acc: #a8a5ff; }
+  #rec .tit { font-weight: 700; margin-bottom: .7rem; display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
+  #rec .tit small, #rec .dica, #rec .vazio { font-weight: 400; color: var(--muted); font-size: .9rem; }
+  #rec-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: .7rem; margin-bottom: .8rem; }
+  #rec .aula { position: relative; border: 1px solid var(--line); border-radius: 10px; background: var(--soft); overflow: hidden; }
+  #rec .aula > button.abre { display: block; width: 100%; border: 0; padding: 0; background: none; color: inherit; cursor: pointer; text-align: left; font: inherit; }
+  #rec .aula img { display: block; width: 100%; height: 8.5rem; object-fit: contain; background: #fff; }
+  #rec .aula .info { padding: .4rem .6rem; font-size: .9rem; }
+  #rec .aula:hover { border-color: var(--acc); }
+  #rec .aula button.tira { position: absolute; top: 4px; right: 4px; border: 1px solid var(--line); background: var(--bg); color: var(--muted);
+                           border-radius: 6px; cursor: pointer; font: .85rem system-ui, sans-serif; padding: 1px 7px; }
+  #rec .aula button.tira:hover { color: #d92d2d; border-color: #d92d2d; }
+  #rec .linha { display: flex; align-items: center; gap: .6rem; }
+  #rec .linha .dica { margin-right: auto; }
+  #rec .linha button { font: inherit; border: 1px solid var(--line); border-radius: 8px; padding: .35rem .8rem; background: var(--bg); color: var(--ink); cursor: pointer; }
 </style>
 <!-- GoatCounter: contagem de visitas, sem cookies (não conta em localhost) -->
 <script data-goatcounter="https://karlosgomes.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
@@ -138,6 +159,13 @@
   </div>
 </div>
 
+<div id="rec-fundo" hidden>
+  <div id="rec" role="dialog" aria-modal="true" aria-labelledby="rec-titulo">
+    <div class="tit"><span id="rec-titulo">Aulas recentes</span><small>neste navegador · as últimas 6</small></div>
+    <div id="rec-lista"></div>
+    <div class="linha"><span class="dica">Ao abrir uma, a aula que está no quadro passa para esta lista.</span><button type="button" id="rec-fechar">Fechar</button></div>
+  </div>
+</div>
 <input type="file" id="abrir" accept=".quadro,.excalidraw,.json,application/json" hidden>
 
 <script type="module">
@@ -145,7 +173,7 @@ import React from "react";
 import { createRoot } from "react-dom/client";
 import {
   Excalidraw, MainMenu, CaptureUpdateAction, convertToExcalidrawElements, restoreElements,
-  exportToSvg, getSceneVersion, newElementWith, languages, useHandleLibrary
+  exportToSvg, exportToCanvas, getSceneVersion, newElementWith, languages, useHandleLibrary
 } from "@excalidraw/excalidraw";
 
 // o Excalidraw só lista as línguas com ≥ 85 % traduzido e o português europeu está a 83 %:
@@ -243,10 +271,11 @@ function apagaPag() {
   mostraPag(Math.min(cur, PAG.length - 1));
   toast(`Página apagada. Agora: ${cur + 1} de ${PAG.length}`);
 }
-function novaAula() {
+async function novaAula() {
   guardaPagAtual();
-  const algo = PAG.some(p => p.elements.length);
-  if (algo && !confirm("Começar uma aula nova? O que está no quadro sai daqui (guarda primeiro, se quiseres).")) return;
+  const algo = PAG.some(p => p.elements.some(e => !e.isDeleted));
+  if (algo && !confirm("Começar uma aula nova? A aula atual fica nas «Aulas recentes» (menu ☰), com as últimas 6.")) return;
+  await arquivaAtual();
   PAG = [{ elements: [], vista: null }];
   ficheiro = null;
   mostraPag(0);
@@ -552,6 +581,7 @@ $("abrir").addEventListener("change", async () => {
   if (!f) return;
   try {
     const d = JSON.parse(await f.text());
+    await arquivaAtual();
     carregaDados(d);
     ficheiro = null;
     toast(`Aberta: «${f.name}» (${PAG.length} ${PAG.length === 1 ? "página" : "páginas"})`);
@@ -575,6 +605,71 @@ function carregaDados(d) {
   mostraPag(Math.min(d.pagina || 0, PAG.length - 1));
   if (!PAG[cur].vista && PAG[cur].elements.length) api.scrollToContent(undefined, { fitToContent: true });
 }
+
+// ───────────────────────── aulas recentes (IndexedDB, chave "recentes": as últimas 6) ─────────────────────────
+// Uma aula vai para a lista quando sai do quadro: «Nova aula», «Abrir aula…» ou abrir outra recente.
+const MAX_RECENTES = 6;
+async function miniatura(est) {
+  const pag = est.paginas.find(p => p.elements.some(e => !e.isDeleted));
+  if (!pag) return "";
+  try {
+    const cv = await exportToCanvas({
+      elements: pag.elements.filter(e => !e.isDeleted && e.type !== "embeddable"),
+      appState: { exportBackground: true, viewBackgroundColor: "#ffffff", exportWithDarkMode: false },
+      files: est.files, exportPadding: 16,
+      getDimensions: (w, h) => { const k = Math.min(1, 360 / w, 220 / h); return { width: w * k, height: h * k, scale: k }; }
+    });
+    return cv.toDataURL("image/png");
+  } catch (e) { console.warn("Miniatura:", e); return ""; }
+}
+async function arquivaAtual() {
+  const est = estadoAula();
+  if (!est.paginas.some(p => p.elements.some(e => !e.isDeleted))) return;
+  try {
+    const lista = (await bdLer("recentes")) || [];
+    lista.unshift({ quando: Date.now(), paginas: est.paginas.length, mini: await miniatura(est), estado: est });
+    await bdGuardar("recentes", lista.slice(0, MAX_RECENTES));
+  } catch (e) { console.warn("Aulas recentes:", e); }
+}
+async function mostraRecentes() {
+  const lista = (await bdLer("recentes").catch(() => null)) || [];
+  const caixa = $("rec-lista"); caixa.replaceChildren();
+  if (!lista.length) caixa.innerHTML = `<p class="vazio">Ainda não há aulas recentes. Uma aula entra aqui quando começas outra (Nova aula) ou abres um ficheiro.</p>`;
+  for (const a of lista) {
+    const quando = new Date(a.quando).toLocaleString("pt-PT", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+    const d = document.createElement("div"); d.className = "aula";
+    const ab = document.createElement("button"); ab.type = "button"; ab.className = "abre"; ab.title = "Abrir esta aula";
+    if (a.mini) { const im = document.createElement("img"); im.src = a.mini; im.alt = ""; ab.append(im); }
+    const inf = document.createElement("div"); inf.className = "info";
+    inf.textContent = `${quando} · ${a.paginas} ${a.paginas === 1 ? "página" : "páginas"}`;
+    ab.append(inf);
+    ab.addEventListener("click", () => abreRecente(a.quando));
+    const tira = document.createElement("button"); tira.type = "button"; tira.className = "tira"; tira.textContent = "✕";
+    tira.title = "Tirar da lista (apaga esta aula do navegador)";
+    tira.addEventListener("click", async () => {
+      const l = ((await bdLer("recentes")) || []).filter(x => x.quando !== a.quando);
+      await bdGuardar("recentes", l); mostraRecentes();
+    });
+    d.append(ab, tira); caixa.append(d);
+  }
+  $("rec-fundo").hidden = false;
+}
+const fechaRecentes = () => { $("rec-fundo").hidden = true; };
+async function abreRecente(quando) {
+  const lista = (await bdLer("recentes")) || [];
+  const i = lista.findIndex(x => x.quando === quando);
+  if (i < 0) return;
+  const [escolhida] = lista.splice(i, 1);
+  await bdGuardar("recentes", lista);
+  await arquivaAtual();
+  carregaDados(escolhida.estado);
+  ficheiro = null;
+  fechaRecentes();
+  toast(`Aberta a aula de ${new Date(quando).toLocaleString("pt-PT", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`);
+}
+$("rec-fechar").addEventListener("click", fechaRecentes);
+$("rec-fundo").addEventListener("click", e => { if (e.target === $("rec-fundo")) fechaRecentes(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("rec-fundo").hidden) { e.stopPropagation(); fechaRecentes(); } }, true);
 
 // ───────────────────────── PDF da aula ─────────────────────────
 async function pdfAula() {
@@ -812,6 +907,7 @@ function Menu() {
   return h(MainMenu, null,
     Item({ onSelect: novaAula }, "Nova aula"),
     Item({ onSelect: abrirAula, shortcut: "Ctrl+O" }, "Abrir aula…"),
+    Item({ onSelect: mostraRecentes }, "Aulas recentes…"),
     Item({ onSelect: () => guardarAula(false), shortcut: "Ctrl+S" }, "Guardar aula"),
     Item({ onSelect: () => guardarAula(true), shortcut: "Ctrl+Shift+S" }, "Guardar aula como…"),
     Item({ onSelect: pdfAula }, "PDF da aula (todas as páginas)"),
