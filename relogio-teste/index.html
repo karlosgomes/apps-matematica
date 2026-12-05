@@ -87,13 +87,14 @@
   .restante.rosa .val { color: var(--rosa); }
   .restante.aviso .val { color: var(--aviso); }
   .restante.fim .val { color: var(--fim); }
-  .barra-prog { height: clamp(11px, 2vmin, 20px); background: color-mix(in srgb, var(--muted) 30%, transparent);   /* decorrido: cinzento como no mostrador */
-                 border: 1px solid var(--line); border-radius: 999px; overflow: hidden; position: relative; }
+  .barra-prog { height: clamp(14px, 2.6vmin, 26px); background: color-mix(in srgb, var(--muted) 30%, transparent);   /* decorrido: cinzento como no mostrador */
+                 border: 2px solid var(--ink); border-radius: 0; overflow: hidden; position: relative; }   /* barra de histograma: lados retos, contorno preto */
   /* a parte pintada é o tempo que FALTA (à direita, como no mostrador); a decorrida fica vazia à esquerda */
-  .barra-prog > div { position: absolute; top: 0; bottom: 0; right: 0; width: 100%; background: var(--ok); border-radius: 999px; transition: width .8s linear, background .4s; }
+  .barra-prog > div { position: absolute; top: 0; bottom: 0; right: 0; width: 100%; background: var(--ok); border-left: 2px solid var(--ink); transition: width .8s linear, background .4s; }
   .restante.rosa .barra-prog > div { background: var(--rosa); }
   .restante.aviso .barra-prog > div { background: var(--aviso); }
   .restante.fim .barra-prog > div { background: var(--fim); }
+  #r-el { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
   #r-barra-x { display: none; width: 100%; height: clamp(20px, 3.4vmin, 36px); }   /* barra «desenhada à mão» (letra xkcd) */
   html.xkcd .barra-prog { display: none; }
   html.xkcd #r-barra-x { display: block; }
@@ -156,6 +157,7 @@
 <div id="aviso" role="status"></div>
 <div class="barra">
   <button type="button" id="b-fixo" title="Fixar (esconder as setas, para projetar)">🔒</button>
+  <button type="button" id="b-el" title="Corrente de eletrões na barra (ligar/desligar)">⚡</button>
   <button type="button" id="b-som" title="Som: tocar ao entrar no cor de rosa (30 min), no laranja (20 min), no vermelho (10 min) e no fim">🔕</button>
   <button type="button" id="b-letra" title="Letra xkcd / letra normal">Aa</button>
   <button type="button" id="b-tema" title="Modo claro/escuro">☾</button>
@@ -205,7 +207,7 @@
     <div class="restante" id="restante">
       <div class="rot" id="r-rot">Tempo restante</div>
       <div class="val" id="r-val">–</div>
-      <div class="barra-prog"><div id="r-barra"></div></div>
+      <div class="barra-prog"><div id="r-barra"></div><canvas id="r-el" aria-hidden="true"></canvas></div>
       <canvas id="r-barra-x" aria-hidden="true"></canvas>
     </div>
 
@@ -270,6 +272,11 @@
   aplicaSom(!!S.som);
   $("b-som").onclick = () => { S.som = !S.som; aplicaSom(S.som); guardar(); if (S.som) nota(ctxAudio()?.currentTime + 0.05 || 0, 880, 0.8, 0.25); };
   document.addEventListener("pointerdown", () => { if (S.som) ctxAudio(); });
+
+  // eletrões (botão ⚡; ligados por omissão)
+  const aplicaEl = on => { $("b-el").classList.toggle("ligado", on); $("b-el").style.opacity = on ? 1 : 0.45; };
+  aplicaEl(S.eletroes !== false);
+  $("b-el").onclick = () => { S.eletroes = S.eletroes === false; aplicaEl(S.eletroes); guardar(); };
 
   // letra xkcd (botão «Aa»)
   const aplicaLetra = x => { document.documentElement.classList.toggle("xkcd", x); $("b-letra").style.fontFamily = x ? "inherit" : '"xkcd Script", "Comic Neue", sans-serif'; };
@@ -360,7 +367,7 @@
     }
     $("r-rot").textContent = rot; escreve($("r-val"), val);
     $("r-barra").style.width = (100 * (1 - prog)).toFixed(2) + "%";   // pintado = tempo que falta
-    if (S.xkcd) barraXkcd(prog, cls);
+    if (S.xkcd) barraXkcd(prog, cls); else eletroesNormal(prog, cls);
     if (cls !== estado) { for (const k of ["rosa", "aviso", "fim"]) r.classList.toggle(k, cls === k); estado = cls; }
     // som: só quando se passa para a etapa seguinte com o tempo a correr (não ao abrir a página nem ao mexer nas horas)
     const nova = seg < ini ? "antes" : seg < fim ? cls : "terminou";
@@ -369,25 +376,64 @@
     etapa = nova;
   }
 
+  // ---------- «corrente de eletrões» na parte decorrida da barra (pedido do utilizador, 2026-12-05) ----------
+  // Pontos com um rasto curto a correr da esquerda para a direita, cada um à sua altura e velocidade (fixas, pseudoaleatórias);
+  // só aparecem na parte decorrida, por isso entram pela esquerda e desaparecem na frente da barra.
+  const semMov = matchMedia("(prefers-reduced-motion: reduce)");
+  const fr = x => x - Math.floor(x), aleat = (i, k) => fr(Math.sin(i * 12.9898 + k * 78.233) * 43758.5453);
+  function eletroes(c, W, xL, xR, yT, yB, cor, rad) {
+    if (S.eletroes === false || semMov.matches || xR - xL < 2) return;
+    const t = performance.now() / 1000, L = W + 20, n = Math.ceil(W / 24);
+    c.save(); c.beginPath(); c.rect(xL, 0, xR - xL, yB + rad * 3); c.clip();
+    c.fillStyle = cor; c.strokeStyle = cor; c.lineCap = "round";
+    for (let i = 0; i < n; i++) {
+      const v = 22 + 26 * aleat(i, 2), y = yT + (0.2 + 0.6 * aleat(i, 3)) * (yB - yT);
+      const x = -10 + fr((aleat(i, 1) * L + v * t) / L) * L;
+      if (x > xR + rad) continue;
+      c.globalAlpha = 0.35; c.lineWidth = rad * 1.1; c.beginPath(); c.moveTo(x - rad * 3.2, y); c.lineTo(x, y); c.stroke();
+      c.globalAlpha = 0.95; c.beginPath(); c.arc(x, y, rad, 0, 2 * Math.PI); c.fill();
+    }
+    c.restore();
+  }
+  function eletroesNormal(prog, cls) {
+    const cv = $("r-el"), dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+    if (!W) return;
+    if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+    const c = cv.getContext("2d"); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
+    if (prog <= 0) return;
+    eletroes(c, W, 0, prog * W - 1, H * 0.22, H * 0.78, css(cls ? "--" + cls : "--ok"), Math.max(1.6, H * 0.17));
+  }
+
   // ---------- barra do tempo «desenhada à mão» (só com a letra xkcd) ----------
   // Contorno e parte decorrida com os traços ligeiramente ondulados, como nos desenhos do xkcd. A ondulação é fixa
   // (função de x, sem acaso), por isso a barra não treme: só a parte pintada vai crescendo.
   const onda = (x, f) => 0.9 * Math.sin(x / 23 + f) + 0.6 * Math.sin(x / 9.7 + 2.1 * f) + 0.35 * Math.sin(x / 4.3 + 3.7 * f);
-  let bxChave = "";
+  let bxChave = "", bx = null;   // bx: desenho fixo da barra (fora do ecrã), refeito só quando algo muda
   function barraXkcd(prog, cls) {
     const cv = $("r-barra-x"), dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
     if (!W) return;
     const chave = [W, H, Math.round(prog * W * 2), cls, document.documentElement.className].join("|");
-    if (chave === bxChave) return; bxChave = chave;
-    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
-    const c = cv.getContext("2d"); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
-    const a = Math.max(0.8, H * 0.045), m = 3, y0 = m, y1 = H - m, x0 = m, x1 = W - m, r = (y1 - y0) / 2;
-    // contorno: retângulo de pontas redondas, percorrido por pontos com um pequeno desvio perpendicular
+    if (chave !== bxChave) { bxChave = chave; bx = baseXkcd(W, H, dpr, prog, cls); }
+    if (cv.width !== bx.base.width || cv.height !== bx.base.height) { cv.width = bx.base.width; cv.height = bx.base.height; }
+    const v = cv.getContext("2d"); v.setTransform(1, 0, 0, 1, 0, 0); v.clearRect(0, 0, cv.width, cv.height); v.drawImage(bx.base, 0, 0);
+    if (prog > 0) {
+      v.setTransform(dpr, 0, 0, dpr, 0, 0); v.save(); v.clip(bx.contorno);
+      eletroes(v, W, 0, bx.xp - 2, bx.y0 + 2, bx.y1 - 2, css(cls ? "--" + cls : "--ok"), Math.max(1.8, H * 0.12));
+      v.restore();
+      v.lineWidth = Math.max(1.6, H * 0.11); v.lineJoin = "miter"; v.lineCap = "round"; v.strokeStyle = css("--ink"); v.stroke(bx.contorno);
+    }
+  }
+  function baseXkcd(W, H, dpr, prog, cls) {
+    const base = document.createElement("canvas"); base.width = Math.round(W * dpr); base.height = Math.round(H * dpr);
+    const c = base.getContext("2d"); c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const a = Math.max(0.8, H * 0.045), m = 3, y0 = m, y1 = H - m, x0 = m, x1 = W - m;
+    // contorno: retângulo (como uma barra de histograma), percorrido por pontos com um pequeno desvio perpendicular
     const pts = [];
-    for (let x = x0 + r; x <= x1 - r; x += 3) pts.push([x, y0 + a * onda(x, 0)]);
-    for (let t = -Math.PI / 2; t <= Math.PI / 2; t += 0.2) pts.push([x1 - r + (r + a * onda(t * 40, 1)) * Math.cos(t), (y0 + y1) / 2 + r * Math.sin(t)]);
-    for (let x = x1 - r; x >= x0 + r; x -= 3) pts.push([x, y1 + a * onda(x, 2)]);
-    for (let t = Math.PI / 2; t <= 3 * Math.PI / 2; t += 0.2) pts.push([x0 + r + (r + a * onda(t * 40, 3)) * Math.cos(t), (y0 + y1) / 2 + r * Math.sin(t)]);
+    for (let x = x0; x <= x1; x += 3) pts.push([x, y0 + a * onda(x, 0)]);
+    for (let y = y0; y <= y1; y += 2) pts.push([x1 + a * onda(y * 7, 1), y]);
+    for (let x = x1; x >= x0; x -= 3) pts.push([x, y1 + a * onda(x, 2)]);
+    for (let y = y1; y >= y0; y -= 2) pts.push([x0 + a * onda(y * 7, 3), y]);
+    const contorno = new Path2D(); pts.forEach(([x, y], i) => i ? contorno.lineTo(x, y) : contorno.moveTo(x, y)); contorno.closePath();
     const caminho = () => { c.beginPath(); pts.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath(); };
     // parte que falta: pintada dentro do contorno, à direita da frente (também ondulada); a decorrida fica vazia
     const xp = x0 + prog * (x1 - x0);
@@ -401,7 +447,12 @@
       c.lineTo(W, H); c.closePath();
       c.fillStyle = css(cls ? "--" + cls : "--ok"); c.fill(); c.restore();
     }
-    caminho(); c.lineWidth = Math.max(1.6, H * 0.11); c.lineJoin = c.lineCap = "round"; c.strokeStyle = css("--ink"); c.stroke();
+    if (prog > 0 && prog < 1) {   // frente da parte que falta também com traço (separação das duas partes, como no histograma)
+      c.beginPath(); for (let y = y0; y <= y1; y += 2) { const x = xp + a * 1.2 * onda(y * 6, 4); y === y0 ? c.moveTo(x, y) : c.lineTo(x, y); }
+      c.lineWidth = Math.max(1.2, H * 0.08); c.strokeStyle = css("--ink"); c.stroke();
+    }
+    caminho(); c.lineWidth = Math.max(1.6, H * 0.11); c.lineJoin = "miter"; c.lineCap = "round"; c.strokeStyle = css("--ink"); c.stroke();
+    return { base, contorno, xp, y0, y1 };
   }
 
   // ---------- mostrador ----------
