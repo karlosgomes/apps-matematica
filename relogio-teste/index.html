@@ -87,7 +87,8 @@
   .restante.rosa .val { color: var(--rosa); }
   .restante.aviso .val { color: var(--aviso); }
   .restante.fim .val { color: var(--fim); }
-  .barra-prog { height: clamp(8px, 1.4vmin, 14px); background: var(--soft); border: 1px solid var(--line); border-radius: 999px; overflow: hidden; position: relative; }
+  .barra-prog { height: clamp(11px, 2vmin, 20px); background: color-mix(in srgb, var(--muted) 30%, transparent);   /* decorrido: cinzento como no mostrador */
+                 border: 1px solid var(--line); border-radius: 999px; overflow: hidden; position: relative; }
   /* a parte pintada é o tempo que FALTA (à direita, como no mostrador); a decorrida fica vazia à esquerda */
   .barra-prog > div { position: absolute; top: 0; bottom: 0; right: 0; width: 100%; background: var(--ok); border-radius: 999px; transition: width .8s linear, background .4s; }
   .restante.rosa .barra-prog > div { background: var(--rosa); }
@@ -390,6 +391,9 @@
     const caminho = () => { c.beginPath(); pts.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath(); };
     // parte que falta: pintada dentro do contorno, à direita da frente (também ondulada); a decorrida fica vazia
     const xp = x0 + prog * (x1 - x0);
+    c.save(); caminho(); c.clip();
+    c.globalAlpha = 0.3; c.fillStyle = css("--muted"); c.fillRect(0, 0, W, H); c.globalAlpha = 1;   // decorrido: cinzento como no mostrador
+    c.restore();
     if (prog < 1) {
       c.save(); caminho(); c.clip();
       c.beginPath(); c.moveTo(W, 0);
