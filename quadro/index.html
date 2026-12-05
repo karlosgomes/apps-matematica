@@ -295,8 +295,13 @@ function aoMudar(elements, appState, files) {
 }
 
 // ───────────────────────── ficheiro .quadro ─────────────────────────
+// o ficheiro .quadro leva também a Biblioteca (para a ter noutro PC); a cópia automática no navegador não
+async function textoAula() {
+  const est = estadoAula();
+  try { const bib = await bdLer("biblioteca"); if (Array.isArray(bib) && bib.length) est.biblioteca = bib; } catch (e) {}
+  return JSON.stringify(est);
+}
 async function guardarAula(como = false) {
-  const texto = JSON.stringify(estadoAula());
   const nome = `aula-${hoje()}.quadro`;
   if (window.showSaveFilePicker) {
     try {
@@ -306,6 +311,7 @@ async function guardarAula(como = false) {
           types: [{ description: "Aula do quadro", accept: { "application/json": [".quadro"] } }]
         });
       }
+      const texto = await textoAula();
       const w = await ficheiro.createWritable();
       await w.write(new Blob([texto], { type: "application/json" }));
       await w.close();
@@ -316,6 +322,7 @@ async function guardarAula(como = false) {
       console.warn(e); ficheiro = null;
     }
   }
+  const texto = await textoAula();
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([texto], { type: "application/json" }));
   a.download = nome;
@@ -344,6 +351,9 @@ function carregaDados(d) {
   else throw new Error("formato desconhecido");
   const files = d.files || {};
   if (Object.keys(files).length) api.addFiles(Object.values(files));
+  // junta a Biblioteca do ficheiro à deste navegador (não apaga nada; as repetidas não se duplicam)
+  if (Array.isArray(d.biblioteca) && d.biblioteca.length)
+    api.updateLibrary({ libraryItems: d.biblioteca, merge: true }).catch(e => console.warn("Biblioteca:", e));
   PAG = pags.map(p => ({ elements: restoreElements(p.elements || [], null), vista: p.vista || null }));
   if (!PAG.length) PAG = [{ elements: [], vista: null }];
   mostraPag(Math.min(d.pagina || 0, PAG.length - 1));
