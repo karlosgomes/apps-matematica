@@ -168,7 +168,7 @@ let temaAtual = document.documentElement.classList.contains("escuro") ? "dark" :
 // pequena loja para a barra (React) saber quando mudar
 const ouvintes = new Set();
 let snap = "";
-const avisa = () => { snap = `${cur}/${PAG.length}/${selFx ? selFx.id : ""}`; ouvintes.forEach(f => f()); };
+const avisa = () => { snap = `${cur}/${PAG.length}/${selFx ? selFx.id : ""}/${reconhecer}`; ouvintes.forEach(f => f()); };
 const subscreve = f => (ouvintes.add(f), () => ouvintes.delete(f));
 
 const hoje = () => {
@@ -344,10 +344,171 @@ function aoMudar(elements, appState, files) {
       });
     });
   }
+  // reconhecimento de formas: o traço do lápis acabou (o newElement deixou de ser ele)
+  const ne = appState.newElement;
+  if (ne && ne.type === "freedraw") tracoAtual = ne.id;
+  else if (tracoAtual && !ne) { const id = tracoAtual; tracoAtual = null; if (reconhecer) setTimeout(() => trocaPorForma(id), 0); }
   // guardar só quando o desenho mudou (o onChange também chega com o rato a mexer)
   const a = `${cur}:${getSceneVersion(elements)}:${Object.keys(files).length}`;
   if (a !== assinatura) { assinatura = a; agendaGuardar(); }
 }
+
+// ───────────────────────── reconhecimento de formas (botão ⬠) ─────────────────────────
+// Com o botão ligado, cada traço do lápis é analisado ao levantar a caneta: segmento de reta (agarra a 0°/45°/90°…),
+// circunferência/elipse, retângulo (direito ou rodado), triângulo e outros polígonos fechados. Se não parecer nada,
+// fica como foi desenhado. Ctrl+Z devolve o traço à mão. Escrito de raiz (sem código do Xournal++).
+let reconhecer = false, tracoAtual = null;
+const RC = {
+  minEcra: 40,        // traços com diagonal menor do que isto (píxeis no ecrã) não são analisados (letras…)
+  retaDesvio: 0.05,   // reta: desvio máximo à corda / comprimento da corda
+  fecho: 0.22,        // fechado: distância entre as pontas / diagonal da caixa
+  elipseErro: 0.085,  // elipse: erro médio radial (|r − 1|)
+  poliErro: 0.035,    // polígono: distância média aos lados / diagonal
+  dpEps: 0.07,        // Douglas–Peucker: tolerância / diagonal
+  anguloReto: 18,     // retângulo: cada ângulo a menos de 18° de 90°
+  agarra: 7           // ângulos (reta, retângulo, elipse) a menos de 7° de um múltiplo de 45° (90° nas formas) agarram
+};
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+function reamostra(pts, n) {
+  const L = []; let tot = 0;
+  for (let i = 1; i < pts.length; i++) { tot += dist(pts[i - 1], pts[i]); L.push(tot); }
+  if (tot === 0) return null;
+  const out = [pts[0]], passo = tot / (n - 1); let j = 1, acum = 0, prev = pts[0];
+  for (let k = 1; k < n - 1; k++) {
+    const alvo = k * passo;
+    while (j < pts.length && L[j - 1] < alvo) j++;
+    const ini = j >= 2 ? L[j - 2] : 0, seg = L[j - 1] - ini, t = seg > 0 ? (alvo - ini) / seg : 0;
+    const a = pts[j - 1], b = pts[Math.min(j, pts.length - 1)];
+    out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+  }
+  out.push(pts[pts.length - 1]);
+  return { pts: out, comp: tot };
+}
+function distSeg(p, a, b) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
+  if (!l2) return dist(p, a);
+  const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2));
+  return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
+}
+function dp(pts, eps) {   // Douglas–Peucker (cadeia aberta): índices dos vértices que ficam
+  const fica = [0, pts.length - 1];
+  (function rec(i, j) {
+    let m = -1, dm = 0;
+    for (let k = i + 1; k < j; k++) { const d = distSeg(pts[k], pts[i], pts[j]); if (d > dm) { dm = d; m = k; } }
+    if (dm > eps) { fica.push(m); rec(i, m); rec(m, j); }
+  })(0, pts.length - 1);
+  return fica.sort((a, b) => a - b);
+}
+const grau = r => r * 180 / Math.PI;
+function agarraAng(th, passoGraus) {   // th em radianos → múltiplo de passoGraus se estiver perto
+  const p = passoGraus * Math.PI / 180, q = Math.round(th / p) * p;
+  return Math.abs(grau(th - q)) < RC.agarra ? q : th;
+}
+function reconhece(pts, zoom) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const [x, y] of pts) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+  const diag = Math.hypot(x1 - x0, y1 - y0);
+  if (pts.length < 5 || diag * zoom < RC.minEcra) return null;
+  const r = reamostra(pts, 96); if (!r) return null;
+  const P = r.pts, A = P[0], B = P[P.length - 1], corda = dist(A, B);
+  // 1) segmento de reta
+  if (corda / r.comp > 0.9) {
+    const desvio = Math.max(...P.map(p => distSeg(p, A, B)));
+    if (desvio / corda < RC.retaDesvio) {
+      const th = agarraAng(Math.atan2(B[1] - A[1], B[0] - A[0]), 45), c = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2];
+      const h = corda / 2, u = [Math.cos(th) * h, Math.sin(th) * h];
+      return { tipo: "reta", pontos: [[c[0] - u[0], c[1] - u[1]], [c[0] + u[0], c[1] + u[1]]] };
+    }
+    return null;
+  }
+  if (corda / diag > RC.fecho) return null;   // aberto e não é reta: fica à mão
+  const Q = P.slice(0, -1);
+  // 2) polígono (vértices por Douglas–Peucker, a começar no ponto mais afastado do centro)
+  const cx = Q.reduce((s, p) => s + p[0], 0) / Q.length, cy = Q.reduce((s, p) => s + p[1], 0) / Q.length;
+  let i0 = 0; Q.forEach((p, i) => { if (Math.hypot(p[0] - cx, p[1] - cy) > Math.hypot(Q[i0][0] - cx, Q[i0][1] - cy)) i0 = i; });
+  const R = Q.slice(i0).concat(Q.slice(0, i0)); R.push(R[0]);
+  let idx = dp(R, RC.dpEps * diag); idx.pop();
+  let V = idx.map(i => R[i]);
+  // junta vértices muito próximos e tira os quase colineares
+  for (let mudou = true; mudou && V.length > 3;) {
+    mudou = false;
+    for (let k = 0; k < V.length; k++) {
+      const a = V[(k + V.length - 1) % V.length], b = V[k], c = V[(k + 1) % V.length];
+      const ang = Math.abs(grau(Math.atan2(c[1] - b[1], c[0] - b[0]) - Math.atan2(b[1] - a[1], b[0] - a[0])));
+      const curva = Math.min(ang, 360 - ang);
+      if (dist(a, b) < 0.08 * diag || curva < 20) { V.splice(k, 1); mudou = true; break; }
+    }
+  }
+  const erroPoli = V.length >= 3 ? R.reduce((s, p) => s + Math.min(...V.map((v, k) => distSeg(p, v, V[(k + 1) % V.length]))), 0) / R.length / diag : 1;
+  // 3) elipse (pela covariância: semieixos a = √(2λ₁), b = √(2λ₂))
+  let sxx = 0, syy = 0, sxy = 0;
+  for (const [x, y] of Q) { sxx += (x - cx) ** 2; syy += (y - cy) ** 2; sxy += (x - cx) * (y - cy); }
+  sxx /= Q.length; syy /= Q.length; sxy /= Q.length;
+  const tr = sxx + syy, det = sxx * syy - sxy * sxy, disc = Math.sqrt(Math.max(0, tr * tr / 4 - det));
+  const l1 = tr / 2 + disc, l2 = tr / 2 - disc, phi = 0.5 * Math.atan2(2 * sxy, sxx - syy);
+  // (a covariância dá a orientação; o centro e os semieixos vêm da extensão no referencial da elipse,
+  //  porque os pontos estão espaçados pelo comprimento do traço e não pelo parâmetro)
+  const cf = Math.cos(phi), sf = Math.sin(phi);
+  let mu0 = Infinity, mu1 = -Infinity, mv0 = Infinity, mv1 = -Infinity;
+  for (const [x, y] of Q) { const u = x * cf + y * sf, v = -x * sf + y * cf; mu0 = Math.min(mu0, u); mu1 = Math.max(mu1, u); mv0 = Math.min(mv0, v); mv1 = Math.max(mv1, v); }
+  let a = (mu1 - mu0) / 2, b = Math.max((mv1 - mv0) / 2, 1e-6);
+  const ucE = (mu0 + mu1) / 2, vcE = (mv0 + mv1) / 2, ecx = ucE * cf - vcE * sf, ecy = ucE * sf + vcE * cf;
+  const erroElipse = Q.reduce((s, [x, y]) => {
+    const u = (x - ecx) * cf + (y - ecy) * sf, v = -(x - ecx) * sf + (y - ecy) * cf;
+    return s + Math.abs(Math.hypot(u / a, v / b) - 1);
+  }, 0) / Q.length;
+  const ePoli = V.length >= 3 && V.length <= 6 && erroPoli < RC.poliErro;
+  if (ePoli && !(erroElipse < RC.elipseErro && V.length > 4 && erroElipse < erroPoli * 2.5)) {
+    if (V.length === 4) {   // retângulo?
+      const angs = V.map((b, k) => {
+        const a = V[(k + 3) % 4], c = V[(k + 1) % 4];
+        const v1 = [a[0] - b[0], a[1] - b[1]], v2 = [c[0] - b[0], c[1] - b[1]];
+        return grau(Math.acos((v1[0] * v2[0] + v1[1] * v2[1]) / (Math.hypot(...v1) * Math.hypot(...v2))));
+      });
+      if (angs.every(g => Math.abs(g - 90) < RC.anguloReto)) {
+        // orientação: média dos lados reduzida a [0°, 90°) (através de 4θ)
+        let s4 = 0, c4 = 0;
+        V.forEach((p, k) => { const q = V[(k + 1) % 4], t = Math.atan2(q[1] - p[1], q[0] - p[0]), l = dist(p, q); s4 += l * Math.sin(4 * t); c4 += l * Math.cos(4 * t); });
+        let th = Math.atan2(s4, c4) / 4; th = agarraAng(th, 45);
+        const ct = Math.cos(th), st = Math.sin(th);
+        let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+        for (const [x, y] of V) { const u = x * ct + y * st, v = -x * st + y * ct; u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
+        const uc = (u0 + u1) / 2, vc = (v0 + v1) / 2, w = u1 - u0, h = v1 - v0;
+        const ccx = uc * ct - vc * st, ccy = uc * st + vc * ct;
+        return { tipo: "rectangle", x: ccx - w / 2, y: ccy - h / 2, width: w, height: h, angle: th };
+      }
+    }
+    return { tipo: "poligono", pontos: V.concat([V[0]]) };
+  }
+  if (erroElipse < RC.elipseErro) {
+    let ang = phi;
+    if (a / b < 1.15) { a = b = (a + b) / 2; ang = 0; }   // circunferência
+    else ang = agarraAng(ang, 90);
+    return { tipo: "ellipse", x: ecx - a, y: ecy - b, width: 2 * a, height: 2 * b, angle: ((ang % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) };
+  }
+  return null;
+}
+function trocaPorForma(id) {
+  const el = api.getSceneElements().find(e => e.id === id);
+  if (!el || el.type !== "freedraw" || el.points.length < 5) return;
+  const zoom = api.getAppState().zoom.value;
+  const f = reconhece(el.points.map(([x, y]) => [el.x + x, el.y + y]), zoom);
+  if (!f) return;
+  const estilo = { strokeColor: el.strokeColor, backgroundColor: "transparent", strokeWidth: el.strokeWidth * 2,   // o lápis desenha mais grosso do que as formas com o mesmo valor
+                   opacity: el.opacity, roughness: 0, strokeStyle: "solid" };
+  let esq;
+  if (f.tipo === "reta" || f.tipo === "poligono") {
+    const [o] = f.pontos;
+    esq = { type: "line", x: o[0], y: o[1], points: f.pontos.map(p => [p[0] - o[0], p[1] - o[1]]), ...estilo };
+  } else esq = { type: f.tipo, x: f.x, y: f.y, width: f.width, height: f.height, angle: f.angle, ...estilo };
+  const [nova] = convertToExcalidrawElements([esq]);
+  if (esq.angle) nova.angle = esq.angle;
+  api.updateScene({
+    elements: api.getSceneElementsIncludingDeleted().map(e => e.id === id ? newElementWith(e, { isDeleted: true }) : e).concat(nova),
+    captureUpdate: CaptureUpdateAction.IMMEDIATELY
+  });
+}
+window.quadroReconhece = reconhece;   // para testes
 
 // ───────────────────────── ficheiro .quadro ─────────────────────────
 // o ficheiro .quadro leva também a Biblioteca (para a ter noutro PC); a cópia automática no navegador não
@@ -639,6 +800,8 @@ function Barra() {
     b({ title: "Página seguinte (PageDown)", disabled: cur >= PAG.length - 1, onClick: () => vaiPag(cur + 1) }, "▶"),
     b({ title: "Página nova a seguir a esta", onClick: novaPag }, "+"),
     h("span", { className: "sep" }),
+    b({ className: reconhecer ? "ligado" : "", title: reconhecer ? "Reconhecer formas: ligado (retas, circunferências, retângulos, polígonos). Carrega para desligar" : "Reconhecer formas desenhadas com o lápis (desligado)",
+        onClick: () => { reconhecer = !reconhecer; toast(reconhecer ? "Reconhecer formas: ligado" : "Reconhecer formas: desligado", 1500); avisa(); } }, "⬠"),
     b({ className: semPainel ? "" : "ligado", title: semPainel ? "Mostrar o painel das cores e do traço" : "Esconder o painel das cores e do traço (a ferramenta continua ativa)", onClick: alternaPainel }, "🎨"),
     b({ title: "Ecrã inteiro", onClick: () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen() }, "⛶")
   );
