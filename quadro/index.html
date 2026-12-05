@@ -274,7 +274,35 @@ function agendaGuardar() {
     bdGuardar("aula", estadoAula()).catch(e => console.warn("Não guardou no navegador:", e));
   }, 700);
 }
-const embVistos = new Set(), EMB_L = 1000, EMB_A = 620;
+// «Copiar link da cena» das apps dá um link curto do is.gd: expande-o (JSONP, o is.gd não tem CORS) e, se for do
+// site, cola o endereço longo (→ app incorporada); senão, ou se falhar, cola o link curto como texto
+function expandeIsgd(curto) {
+  return new Promise(res => {
+    const cb = "__isgd" + Date.now(), sc = document.createElement("script");
+    const fim = v => { clearTimeout(t); delete window[cb]; sc.remove(); res(v); };
+    const t = setTimeout(() => fim(null), 5000);
+    window[cb] = d => fim(d && d.url ? d.url : null);
+    sc.onerror = () => fim(null);
+    sc.src = "https://is.gd/forward.php?format=json&callback=" + cb + "&shorturl=" + encodeURIComponent(curto);
+    document.head.appendChild(sc);
+  });
+}
+let deixaPassar = null;   // o texto que nós próprios colamos (o onPaste do Excalidraw só chega depois de awaits)
+function colaTexto(t) {
+  deixaPassar = t;
+  const dt = new DataTransfer(); dt.setData("text/plain", t);
+  document.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true }));
+}
+function aoColar(data) {
+  const t = (data && data.text || "").trim();
+  if (t === deixaPassar) { deixaPassar = null; return true; }
+  if (!ISGD.test(t)) return true;
+  toast("A abrir o link curto…", 2500);
+  expandeIsgd(t).then(longo => colaTexto(longo && SITE.test(longo) ? longo : t));
+  return false;
+}
+const embVistos = new Set(), EMB_L = 1000, EMB_A = 620, isgdVistos = new Set();
+const ISGD = /^https?:\/\/is\.gd\/[\w-]+$/, SITE = /^https:\/\/karlosgomes\.github\.io\//;
 function aoMudar(elements, appState, files) {
   // tema (o do menu do Excalidraw) → mesma chave do weblog
   if (appState.theme !== temaAtual) {
@@ -300,6 +328,21 @@ function aoMudar(elements, appState, files) {
         x: e.x + (e.width - EMB_L) / 2, y: e.y + (e.height - EMB_A) / 2, width: EMB_L, height: EMB_A })),
       captureUpdate: CaptureUpdateAction.NEVER
     }), 0);
+  }
+  // link curto do is.gd escrito na ferramenta «Incorporar web» → troca-o pelo endereço longo (só se for do site)
+  for (const e of elements) {
+    if (e.type !== "embeddable" || e.isDeleted || !ISGD.test(e.link || "") || isgdVistos.has(e.id + e.link)) continue;
+    isgdVistos.add(e.id + e.link);
+    const curto = e.link;
+    expandeIsgd(curto).then(longo => {
+      const doSite = longo && SITE.test(longo);
+      if (!doSite) toast("Esse link curto não é de uma app do site: só se incorporam as apps.", 4000);
+      api.updateScene({
+        elements: api.getSceneElementsIncludingDeleted().map(x => x.id === e.id && x.link === curto
+          ? newElementWith(x, doSite ? { link: longo } : { isDeleted: true }) : x),
+        captureUpdate: CaptureUpdateAction.NEVER
+      });
+    });
   }
   // guardar só quando o desenho mudou (o onChange também chega com o rato a mexer)
   const a = `${cur}:${getSceneVersion(elements)}:${Object.keys(files).length}`;
@@ -668,7 +711,9 @@ function App({ inicial }) {
     },
     // apps do site (e do mesmo servidor, para testes) podem ser incorporadas a funcionar (ferramenta «Incorporar web»
     // ou colar o endereço com Ctrl+V); o resto segue a lista do Excalidraw (YouTube, Figma…)
-    validateEmbeddable: link => (/^https:\/\/karlosgomes\.github\.io\//.test(link) || link.startsWith(location.origin + "/")) || undefined,
+    // (os links curtos do is.gd também, porque o aoMudar os troca logo pelo endereço longo, ou apaga se não for do site)
+    validateEmbeddable: link => (SITE.test(link) || ISGD.test(link) || link.startsWith(location.origin + "/")) || undefined,
+    onPaste: aoColar,
     renderTopRightUI: () => h(Barra)
   }, h(Menu));
 }
