@@ -38,17 +38,17 @@
 
   /* relógio */
   .relogio { display: flex; flex-direction: column; align-items: center; gap: 1vh; }
-  #mostrador { width: min(44vw, 72vh); height: min(44vw, 72vh); }
-  @media (orientation: portrait) { #mostrador { width: min(70vw, 42vh); height: min(70vw, 42vh); } }
-  .digital { font-family: "IBM Plex Mono", monospace; font-weight: 600; font-size: clamp(1.6rem, 6vmin, 4.2rem);
+  #mostrador { width: min(36vw, 52vh); height: min(36vw, 52vh); }   /* analógico mais pequeno; o digital é o principal */
+  @media (orientation: portrait) { #mostrador { width: min(56vw, 30vh); height: min(56vw, 30vh); } }
+  .digital { font-family: "IBM Plex Mono", monospace; font-weight: 600; font-size: clamp(2.6rem, 13vmin, 9rem);
              color: var(--ok); letter-spacing: .02em; line-height: 1; }
-  .data { color: var(--muted); font-size: clamp(.95rem, 2.6vmin, 1.6rem); }
+  .data { color: var(--muted); font-size: clamp(1.2rem, 4.2vmin, 2.6rem); text-align: center; }
 
   /* painel */
   .painel { display: flex; flex-direction: column; gap: 2.6vh; min-width: 0; }
   .prova { display: grid; grid-template-columns: 1fr auto; gap: .2em 1.2em; align-items: start;
            border-bottom: 2px solid var(--line); padding-bottom: 1.6vh; }
-  .campos { display: flex; flex-direction: column; gap: .25em; font-size: clamp(1rem, 3vmin, 1.9rem); min-width: 0; }
+  .campos { display: flex; flex-direction: column; gap: .25em; font-size: clamp(1.3rem, 4.6vmin, 3rem); min-width: 0; }
   .campo { display: flex; align-items: baseline; gap: .45em; min-width: 0; }
   .campo b { white-space: nowrap; }
   .campo input { flex: 1; min-width: 4ch; font: inherit; color: var(--ink); background: transparent; border: 0;
@@ -56,7 +56,7 @@
   .campo input:focus { outline: none; border-bottom-color: var(--accent); }
   .campo input::placeholder { color: var(--muted); opacity: .6; font-variant: normal; font-style: italic; }
   .campo.vazio { display: flex; }
-  .logo { height: clamp(48px, 13vmin, 120px); width: auto; }
+  .logo { height: clamp(56px, 16vmin, 150px); width: auto; }
   html.escuro .logo { background: #fff; border-radius: 8px; padding: 6px 10px; }   /* o logótipo tem fundo branco */
 
   .horas { display: flex; gap: 4vw; flex-wrap: wrap; align-items: center; }
@@ -293,8 +293,8 @@
     const ini = S.ini * 60, fim = S.fim * 60, r = $("restante");
     let rot, val, prog, cls = "";
     if (seg < ini) {
-      rot = "A prova começa às " + pad(Math.floor(norm(S.ini) / 60)) + ":" + pad(norm(S.ini) % 60);
-      val = "faltam " + fmtMin(Math.ceil((ini - seg) / 60)); prog = 0;
+      rot = "A prova começa às " + pad(Math.floor(norm(S.ini) / 60)) + ":" + pad(norm(S.ini) % 60) + "; faltam";
+      val = fmtMin(Math.ceil((ini - seg) / 60)); prog = 0;
     } else if (seg < fim) {
       const falta = fim - seg, min = Math.ceil(falta / 60);
       rot = "Tempo restante";
