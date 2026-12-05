@@ -38,6 +38,7 @@
   .barra button { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); background: var(--bg);
                   font-size: 1.15rem; line-height: 1; padding: 0; }
   .barra button:hover { border-color: var(--accent); }
+  .barra button.ligado { border-color: var(--ok); box-shadow: 0 0 0 2px var(--ok) inset; }
 
   .palco { flex: 1; display: grid; grid-template-columns: auto 1fr; gap: 3vw; align-items: center;
            padding: 3vh 4vw; min-height: 0; }
@@ -153,6 +154,7 @@
 <div id="aviso" role="status"></div>
 <div class="barra">
   <button type="button" id="b-fixo" title="Fixar (esconder as setas, para projetar)">🔒</button>
+  <button type="button" id="b-som" title="Som: tocar ao entrar no laranja (20 min), no vermelho (10 min) e no fim">🔕</button>
   <button type="button" id="b-letra" title="Letra xkcd / letra normal">Aa</button>
   <button type="button" id="b-tema" title="Modo claro/escuro">☾</button>
   <button type="button" id="b-ecra" title="Ecrã inteiro">⛶</button>
@@ -240,6 +242,32 @@
   aplicaTema(S.escuro ?? matchMedia("(prefers-color-scheme: dark)").matches);
   $("b-tema").onclick = () => { S.escuro = !document.documentElement.classList.contains("escuro"); aplicaTema(S.escuro); guardar(); desenhar(); };
 
+  // ---------- som (botão 🔔): toca ao entrar no laranja, no vermelho e no fim ----------
+  // Sons sintetizados (Web Audio), sem ficheiros: laranja = 2 toques, vermelho = 3 toques, fim = sino de 3 notas a descer.
+  // O navegador só deixa tocar depois de um clique na página: ligar o som (ou clicar em qualquer sítio) desbloqueia-o.
+  let audio = null;
+  const ctxAudio = () => { if (!audio) { const A = window.AudioContext || window.webkitAudioContext; if (A) audio = new A(); }
+    if (audio && audio.state === "suspended") audio.resume(); return audio; };
+  function nota(t0, freq, dur, vol = 0.35) {
+    const a = ctxAudio(); if (!a) return;
+    const g = a.createGain(); g.connect(a.destination);
+    g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    for (const [k, v] of [[1, 1], [2.76, 0.28], [5.4, 0.1]]) {        // sino: fundamental e dois parciais
+      const o = a.createOscillator(), gk = a.createGain(); o.type = "sine"; o.frequency.value = freq * k; gk.gain.value = v;
+      o.connect(gk); gk.connect(g); o.start(t0); o.stop(t0 + dur + 0.05);
+    }
+  }
+  function tocar(etapa) {
+    const a = ctxAudio(); if (!a) return; const t = a.currentTime + 0.05;
+    if (etapa === "aviso") [0, 0.45].forEach(d => nota(t + d, 880, 1.2));
+    else if (etapa === "fim") [0, 0.4, 0.8].forEach(d => nota(t + d, 1046.5, 1.1, 0.45));
+    else if (etapa === "terminou") [[0, 1046.5], [0.55, 784], [1.1, 523.25]].forEach(([d, f]) => nota(t + d, f, 2.4, 0.5));
+  }
+  const aplicaSom = on => { $("b-som").textContent = on ? "🔔" : "🔕"; $("b-som").classList.toggle("ligado", on); };
+  aplicaSom(!!S.som);
+  $("b-som").onclick = () => { S.som = !S.som; aplicaSom(S.som); guardar(); if (S.som) nota(ctxAudio()?.currentTime + 0.05 || 0, 880, 0.8, 0.25); };
+  document.addEventListener("pointerdown", () => { if (S.som) ctxAudio(); });
+
   // letra xkcd (botão «Aa»)
   const aplicaLetra = x => { document.documentElement.classList.toggle("xkcd", x); $("b-letra").style.fontFamily = x ? "inherit" : '"xkcd Script", "Comic Neue", sans-serif'; };
   aplicaLetra(!!S.xkcd);
@@ -286,7 +314,7 @@
     if (q === "ini") { S.ini += d; S.fim += d; }      // mudar o início arrasta o fim (a duração mantém-se)
     else S.fim = Math.max(S.ini + 5, S.fim + d);
     if (S.ini < 0) { S.fim -= S.ini; S.ini = 0; }
-    guardar(); mostrarHoras(); atualizar();
+    ajuste = Date.now(); guardar(); mostrarHoras(); atualizar();
   }
   // setas: clique = um passo; manter carregado = repete
   document.querySelectorAll(".hm button").forEach(b => {
@@ -297,8 +325,8 @@
     ["pointerup", "pointerleave", "pointercancel"].forEach(ev => b.addEventListener(ev, parar));
   });
   document.querySelectorAll("#duracoes button[data-min]").forEach(b =>
-    b.onclick = () => { S.fim = S.ini + +b.dataset.min; guardar(); mostrarHoras(); atualizar(); });
-  $("b-agora").onclick = () => { const dur = S.fim - S.ini; S.ini = arred5(agoraMin()); S.fim = S.ini + dur; guardar(); mostrarHoras(); atualizar(); };
+    b.onclick = () => { S.fim = S.ini + +b.dataset.min; ajuste = Date.now(); guardar(); mostrarHoras(); atualizar(); });
+  $("b-agora").onclick = () => { ajuste = Date.now(); const dur = S.fim - S.ini; S.ini = arred5(agoraMin()); S.fim = S.ini + dur; guardar(); mostrarHoras(); atualizar(); };
   mostrarHoras();
 
   // ---------- tempo restante ----------
@@ -307,7 +335,8 @@
     if (min >= 60) { const h = Math.floor(min / 60), m = min % 60; return m ? `${h} h ${m} min` : `${h} h`; }
     return `${min} min`;
   }
-  let estado = "";
+  let estado = "", etapa = null, ajuste = 0;   // etapa: antes, normal, rosa, aviso, fim, terminou (para o som)
+  const ORDEM = ["antes", "", "rosa", "aviso", "fim", "terminou"];
   function atualizar() {
     const d = new Date(), seg = d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds() + d.getMilliseconds() / 1000;
     escreve($("digital"), `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`);
@@ -330,6 +359,11 @@
     $("r-barra").style.width = (100 * prog).toFixed(2) + "%";
     if (S.xkcd) barraXkcd(prog, cls);
     if (cls !== estado) { for (const k of ["rosa", "aviso", "fim"]) r.classList.toggle(k, cls === k); estado = cls; }
+    // som: só quando se passa para a etapa seguinte com o tempo a correr (não ao abrir a página nem ao mexer nas horas)
+    const nova = seg < ini ? "antes" : seg < fim ? cls : "terminou";
+    if (etapa !== null && nova !== etapa && ORDEM.indexOf(nova) > ORDEM.indexOf(etapa) && S.som && Date.now() - ajuste > 2000
+        && ["aviso", "fim", "terminou"].includes(nova)) tocar(nova);
+    etapa = nova;
   }
 
   // ---------- barra do tempo «desenhada à mão» (só com a letra xkcd) ----------
@@ -423,6 +457,7 @@
   setInterval(() => { if (S.dia !== hoje()) { S.dia = hoje(); S.ini = arred5(agoraMin()); S.fim = S.ini + (S.dur || 100); guardar(); mostrarHoras(); } }, 60000);
   document.fonts?.ready.then(desenhar);
   requestAnimationFrame(ciclo);
+  setInterval(atualizar, 1000);   // continua a contar (e a tocar) mesmo com o separador escondido, quando o rAF para
 
   // ---------- botão direito: copiar o link da preparação (para o Classroom, por exemplo) ----------
   // O link leva o início, o fim, a prova, o código, a fase e a frase; ao abri-lo, o relógio fica assim preparado.
