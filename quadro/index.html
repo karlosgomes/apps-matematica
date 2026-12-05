@@ -145,7 +145,7 @@ import React from "react";
 import { createRoot } from "react-dom/client";
 import {
   Excalidraw, MainMenu, CaptureUpdateAction, convertToExcalidrawElements, restoreElements,
-  exportToSvg, getSceneVersion, newElementWith, languages
+  exportToSvg, getSceneVersion, newElementWith, languages, useHandleLibrary
 } from "@excalidraw/excalidraw";
 
 // o Excalidraw só lista as línguas com ≥ 85 % traduzido e o português europeu está a 83 %:
@@ -601,11 +601,23 @@ function Menu() {
   );
 }
 
+// Biblioteca: guardada no navegador (IndexedDB, chave "biblioteca"); o useHandleLibrary também importa
+// as bibliotecas escolhidas em libraries.excalidraw.com (voltam no endereço, #addLibrary=…).
+const bibliotecaAdaptador = {
+  load: async () => { try { return { libraryItems: (await bdLer("biblioteca")) || [] }; } catch (e) { return { libraryItems: [] }; } },
+  save: async ({ libraryItems }) => { await bdGuardar("biblioteca", libraryItems); }
+};
+// com nome, o site das bibliotecas devolve-nos a este separador em vez de abrir outro com a app
+if (!window.name) window.name = "quadro-apps-matematica";
+
 function App({ inicial }) {
+  const [apiBib, setApiBib] = React.useState(null);
+  useHandleLibrary({ excalidrawAPI: apiBib, adapter: bibliotecaAdaptador });
   return h(Excalidraw, {
     excalidrawAPI: a => {
       if (api) return;
       api = a;
+      setTimeout(() => setApiBib(a), 0);
       window.quadroAPI = a;   // para testes na consola
       setTimeout(() => {
         api.setActiveTool({ type: "freedraw" });
