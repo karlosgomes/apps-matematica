@@ -7,7 +7,7 @@
 <link href="https://karlosgomes.github.io/weblog/Homem_Guitarra_CG.png" rel="icon" type="image/png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=IBM+Plex+Mono:wght@500;600&family=Comic+Neue:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
 <!--
   Relógio para projetar durante um teste ou exame (substitui o applet do GeoGebra «Relógio Teste/Exame V2»,
   geogebra.org/m/map7weww, do mesmo autor): relógio analógico com o período da prova marcado no mostrador,
@@ -15,6 +15,13 @@
   prova / código / fase. Tudo fica guardado no navegador (localStorage); o ecrã não adormece (Wake Lock).
 -->
 <style>
+  /* letra xkcd (botão «Aa»): xkcd Script, de ipython/xkcd-font (CC BY-NC 3.0, github.com/ipython/xkcd-font);
+     não tem letras acentuadas, que vêm da Comic Neue (OFL) */
+  @font-face { font-family: "xkcd Script"; src: url("xkcd-script.ttf") format("truetype"); font-display: swap; }
+  html.xkcd body, html.xkcd .digital, html.xkcd .hm, html.xkcd .restante .val, html.xkcd #menu, html.xkcd #aviso input {
+    font-family: "xkcd Script", "Comic Neue", system-ui, sans-serif; }
+  html.xkcd .campo input { font-variant: normal; letter-spacing: 0; }
+  html.xkcd .d { display: inline-block; width: .62em; text-align: center; }   /* algarismos com largura fixa (a hora não treme) */
   :root { --bg: #ffffff; --ink: #1d2130; --muted: #5b6475; --line: #d5d9e0; --soft: #f3f4f7;
           --accent: #170C3A; --ok: #1d4ed8; --rosa: #db2777; --aviso: #ea580c; --fim: #dc2626; --face: #ffffff; --setor: #dbe4fb; }
   html.escuro { --bg: #15161a; --ink: #eceff4; --muted: #a3abb9; --line: #3a3e48; --soft: #22242b;
@@ -143,6 +150,7 @@
 <div id="aviso" role="status"></div>
 <div class="barra">
   <button type="button" id="b-fixo" title="Fixar (esconder as setas, para projetar)">🔒</button>
+  <button type="button" id="b-letra" title="Letra xkcd / letra normal">Aa</button>
   <button type="button" id="b-tema" title="Modo claro/escuro">☾</button>
   <button type="button" id="b-ecra" title="Ecrã inteiro">⛶</button>
 </div>
@@ -228,6 +236,14 @@
   aplicaTema(S.escuro ?? matchMedia("(prefers-color-scheme: dark)").matches);
   $("b-tema").onclick = () => { S.escuro = !document.documentElement.classList.contains("escuro"); aplicaTema(S.escuro); guardar(); desenhar(); };
 
+  // letra xkcd (botão «Aa»)
+  const aplicaLetra = x => { document.documentElement.classList.toggle("xkcd", x); $("b-letra").style.fontFamily = x ? "inherit" : '"xkcd Script", "Comic Neue", sans-serif'; };
+  aplicaLetra(!!S.xkcd);
+  $("b-letra").onclick = () => { S.xkcd = !document.documentElement.classList.contains("xkcd"); aplicaLetra(S.xkcd); guardar(); };
+  // escreve um texto com números; na letra xkcd cada algarismo fica numa caixa de largura fixa
+  const escreve = (el, t) => { const x = !!S.xkcd; if (el._t === t && el._x === x) return; el._t = t; el._x = x;
+    if (x) el.innerHTML = t.replace(/[&<>]/g, "").replace(/\d/g, '<span class="d">$&</span>'); else el.textContent = t; };
+
   // fixo
   const aplicaFixo = f => { document.body.classList.toggle("fixo", f); $("b-fixo").textContent = f ? "🔓" : "🔒";
     $("b-fixo").title = f ? "Desafixar (mostrar as setas)" : "Fixar (esconder as setas, para projetar)";
@@ -290,7 +306,7 @@
   let estado = "";
   function atualizar() {
     const d = new Date(), seg = d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds() + d.getMilliseconds() / 1000;
-    $("digital").textContent = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+    escreve($("digital"), `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`);
     const dt = dataFmt.format(d); $("data").textContent = dt.charAt(0).toUpperCase() + dt.slice(1);
     const ini = S.ini * 60, fim = S.fim * 60, r = $("restante");
     let rot, val, prog, cls = "";
@@ -306,7 +322,7 @@
     } else {
       rot = "Tempo restante"; val = "Terminou"; prog = 1; cls = "fim";
     }
-    $("r-rot").textContent = rot; $("r-val").textContent = val;
+    $("r-rot").textContent = rot; escreve($("r-val"), val);
     $("r-barra").style.width = (100 * prog).toFixed(2) + "%";
     if (cls !== estado) { for (const k of ["rosa", "aviso", "fim"]) r.classList.toggle(k, cls === k); estado = cls; }
   }
@@ -349,7 +365,7 @@
       c.lineWidth = R * (h ? 0.022 : 0.008); c.strokeStyle = h ? ink : muted; c.stroke();
     }
     // números
-    c.fillStyle = ink; c.font = `700 ${Math.round(R * 0.13)}px "Atkinson Hyperlegible", sans-serif`;
+    c.fillStyle = ink; c.font = S.xkcd ? `700 ${Math.round(R * 0.15)}px "xkcd Script", "Comic Neue", sans-serif` : `700 ${Math.round(R * 0.13)}px "Atkinson Hyperlegible", sans-serif`;
     c.textAlign = "center"; c.textBaseline = "middle";
     for (let i = 1; i <= 12; i++) { const a = i / 12 * 2 * Math.PI - Math.PI / 2; c.fillText(i, Math.cos(a) * r * 0.72, Math.sin(a) * r * 0.72 + R * 0.008); }
     // ponteiros
