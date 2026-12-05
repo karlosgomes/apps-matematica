@@ -29,6 +29,9 @@
   .qbarra button.fx.editar { background: var(--color-primary-light, #e0dfff); }
   .qbarra .pag { font: 600 .95rem system-ui, sans-serif; min-width: 3.2rem; text-align: center; color: var(--text-primary-color, inherit);
                  font-variant-numeric: tabular-nums; }
+  .qbarra button.ligado { background: var(--color-primary-light, #e0dfff); }
+  /* botão 🎨: esconde o painel das propriedades (cores, traço…) sem mudar de ferramenta */
+  body.sem-painel .selected-shape-actions { display: none !important; }
   .qbarra .sep { width: 1px; align-self: stretch; margin: 4px 2px; background: var(--default-border-color, #ddd); }
 
   /* janela da fórmula */
@@ -552,8 +555,16 @@ window.addEventListener("keydown", e => {
 window.addEventListener("beforeunload", () => { try { bdGuardar("aula", estadoAula()); } catch (e) {} });
 
 // ───────────────────────── interface ─────────────────────────
+document.body.classList.toggle("sem-painel", localStorage.getItem("quadro-painel") === "escondido");
 function Barra() {
   React.useSyncExternalStore(subscreve, () => snap);
+  const [semPainel, setSemPainel] = React.useState(document.body.classList.contains("sem-painel"));
+  const alternaPainel = () => {
+    const v = !semPainel;
+    document.body.classList.toggle("sem-painel", v);
+    localStorage.setItem("quadro-painel", v ? "escondido" : "visivel");
+    setSemPainel(v);
+  };
   const b = (props, txt) => h("button", Object.assign({ type: "button" }, props), txt);
   return h("div", { className: "qbarra" },
     b({ className: "fx" + (selFx ? " editar" : ""), title: selFx ? "Editar a fórmula selecionada" : "Fórmula em LaTeX", onClick: abreFormula }, "√x"),
@@ -563,6 +574,7 @@ function Barra() {
     b({ title: "Página seguinte (PageDown)", disabled: cur >= PAG.length - 1, onClick: () => vaiPag(cur + 1) }, "▶"),
     b({ title: "Página nova a seguir a esta", onClick: novaPag }, "+"),
     h("span", { className: "sep" }),
+    b({ className: semPainel ? "" : "ligado", title: semPainel ? "Mostrar o painel das cores e do traço" : "Esconder o painel das cores e do traço (a ferramenta continua ativa)", onClick: alternaPainel }, "🎨"),
     b({ title: "Ecrã inteiro", onClick: () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen() }, "⛶")
   );
 }
