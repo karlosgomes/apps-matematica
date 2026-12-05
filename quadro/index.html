@@ -1,0 +1,636 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quadro</title>
+<link href="https://karlosgomes.github.io/weblog/Homem_Guitarra_CG.png" rel="icon" type="image/png">
+<!--
+  Quadro para escrever as aulas com a caneta (mesa digitalizadora XP-Pen ou outra), no navegador, sem instalar nada.
+  É o Excalidraw (github.com/excalidraw/excalidraw, licença MIT) com React, carregados do esm.sh, mais:
+  páginas da aula (◀ ▶ +, PageUp/PageDown), fórmulas em LaTeX desenhadas pelo MathJax 4 (Apache 2.0) como imagens SVG,
+  guardar/abrir a aula num ficheiro .quadro (todas as páginas), PDF da aula inteira, e cópia automática no navegador (IndexedDB).
+-->
+<link rel="stylesheet" href="https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/index.css">
+<style>
+  html, body { height: 100%; margin: 0; }
+  body { font-family: system-ui, sans-serif; overflow: hidden; }
+  #app { position: fixed; inset: 0; }
+  #carregar { position: fixed; inset: 0; display: grid; place-items: center; color: #5b6475; font-size: 1.1rem; }
+
+  /* barra própria (canto superior direito, dentro do Excalidraw: usa as variáveis dele) */
+  .qbarra { display: flex; gap: 4px; align-items: center; background: var(--island-bg-color); border-radius: var(--border-radius-lg, 8px);
+            box-shadow: var(--shadow-island); padding: 4px; }
+  .qbarra button { min-width: 2.25rem; height: 2.25rem; border: 0; border-radius: var(--border-radius-md, 6px); background: transparent;
+                   color: var(--text-primary-color, var(--color-on-surface)); font: 600 1rem system-ui, sans-serif; cursor: pointer; padding: 0 .45rem; }
+  .qbarra button:hover:not(:disabled) { background: var(--button-hover-bg, var(--color-surface-high)); }
+  .qbarra button:disabled { opacity: .3; cursor: default; }
+  .qbarra button.fx { font-family: "Times New Roman", serif; font-style: italic; font-size: 1.1rem; }
+  .qbarra button.fx.editar { background: var(--color-primary-light, #e0dfff); }
+  .qbarra .pag { font: 600 .95rem system-ui, sans-serif; min-width: 3.2rem; text-align: center; color: var(--text-primary-color, inherit);
+                 font-variant-numeric: tabular-nums; }
+  .qbarra .sep { width: 1px; align-self: stretch; margin: 4px 2px; background: var(--default-border-color, #ddd); }
+
+  /* janela da fórmula */
+  #fx-fundo { position: fixed; inset: 0; z-index: 100; background: rgba(20, 20, 30, .25); display: grid; place-items: center; }
+  #fx-fundo[hidden] { display: none; }
+  #fx { --bg: #fff; --ink: #1d2130; --muted: #5b6475; --line: #d5d9e0; --soft: #f3f4f7; --acc: #6965db;
+        width: min(40rem, 94vw); background: var(--bg); color: var(--ink); border-radius: 12px; padding: 1rem 1.1rem;
+        box-shadow: 0 10px 40px rgba(0,0,0,.25); font: 1rem system-ui, sans-serif; }
+  html.escuro #fx { --bg: #232329; --ink: #e3e3e8; --muted: #a3abb9; --line: #3d3d45; --soft: #2e2d39; --acc: #a8a5ff; }
+  #fx .tit { font-weight: 700; margin-bottom: .5rem; display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
+  #fx .tit small { font-weight: 400; color: var(--muted); }
+  #fx .atalhos { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: .45rem; }
+  #fx .atalhos button { border: 1px solid var(--line); background: var(--soft); color: var(--ink); border-radius: 6px; padding: 2px 8px;
+                        font: .95rem "Times New Roman", serif; cursor: pointer; min-width: 2rem; }
+  #fx .atalhos button:hover { border-color: var(--acc); }
+  #fx textarea { width: 100%; box-sizing: border-box; resize: vertical; min-height: 4.2rem; font: 1rem ui-monospace, "IBM Plex Mono", monospace;
+                 padding: .5rem; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
+  #fx textarea:focus { outline: 2px solid var(--acc); outline-offset: -1px; }
+  #fx-prev { min-height: 4.5rem; max-height: 40vh; overflow: auto; margin: .6rem 0; padding: .5rem; border-radius: 8px; background: var(--soft);
+             display: grid; place-items: center; color: var(--ink); }
+  #fx-prev svg { max-width: 100%; height: auto; }
+  #fx-prev .erro { color: #d92d2d; font-size: .95rem; }
+  #fx-prev .vazio { color: var(--muted); font-size: .95rem; }
+  #fx .linha { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
+  #fx .linha .dica { color: var(--muted); font-size: .85rem; margin-right: auto; }
+  #fx select, #fx .linha button { font: inherit; border: 1px solid var(--line); border-radius: 8px; padding: .35rem .8rem; background: var(--bg);
+                                  color: var(--ink); cursor: pointer; }
+  #fx .linha button.pri { background: var(--acc); border-color: var(--acc); color: #fff; font-weight: 600; }
+  html.escuro #fx .linha button.pri { color: #121212; }
+  #fx .linha button:disabled { opacity: .45; cursor: default; }
+</style>
+<!-- GoatCounter: contagem de visitas, sem cookies (não conta em localhost) -->
+<script data-goatcounter="https://karlosgomes.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
+<script>
+// GoatCounter: eventos dentro da app (cada um no máximo uma vez por visita), com o nome «app: ação»
+(() => {
+  const seen = new Set(), app = location.pathname.split("/").filter(Boolean).pop() || "apps";
+  const send = (name, tries = 0) => {
+    if (window.goatcounter && goatcounter.count) goatcounter.count({ path: app + ": " + name, title: name, event: true });
+    else if (tries < 20) setTimeout(() => send(name, tries + 1), 500);
+  };
+  window.gcEvt = h => {
+    if (!h) return;
+    const name = String(h).trim().slice(0, 60);
+    if (!name || seen.has(name)) return;
+    seen.add(name); send(name);
+  };
+  // só os botões próprios da app (os do Excalidraw dariam dezenas de eventos)
+  document.addEventListener("click", e => {
+    const b = e.target.closest && e.target.closest(".qbarra button, #fx button");
+    if (b) gcEvt(b.title || (b.textContent || "").trim().slice(0, 40) || b.id);
+  }, true);
+})();
+</script>
+<script>
+  // tema: a mesma chave do weblog e das outras apps (alternate = escuro); sem escolha, segue o sistema
+  (() => {
+    const v = localStorage.getItem("quarto-color-scheme");
+    const escuro = v ? v === "alternate" : matchMedia("(prefers-color-scheme: dark)").matches;
+    if (escuro) document.documentElement.classList.add("escuro");
+  })();
+  window.EXCALIDRAW_ASSET_PATH = "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/";
+  // MathJax 4 (só se carrega ao abrir a janela da fórmula): SVG com os caminhos das letras dentro (fontCache none)
+  window.MathJax = {
+    loader: { load: [] },
+    svg: { fontCache: "none" },
+    startup: { typeset: false },
+    options: { enableMenu: false }
+  };
+</script>
+<script type="importmap">
+{
+  "imports": {
+    "react": "https://esm.sh/react@19.0.0",
+    "react/": "https://esm.sh/react@19.0.0/",
+    "react-dom": "https://esm.sh/react-dom@19.0.0",
+    "react-dom/": "https://esm.sh/react-dom@19.0.0/",
+    "@excalidraw/excalidraw": "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/index.js?external=react,react-dom"
+  }
+}
+</script>
+</head>
+<body>
+<div id="carregar">A carregar o quadro…</div>
+<div id="app"></div>
+
+<div id="fx-fundo" hidden>
+  <div id="fx" role="dialog" aria-modal="true" aria-labelledby="fx-titulo">
+    <div class="tit"><span id="fx-titulo">Fórmula</span><small>em LaTeX, como no KaTeX</small></div>
+    <div class="atalhos" id="fx-atalhos"></div>
+    <textarea id="fx-tex" rows="3" spellcheck="false" autocomplete="off" placeholder="\dfrac{-b \pm \sqrt{b^2 - 4ac}}{2a}"></textarea>
+    <div id="fx-prev"><span class="vazio">A pré-visualização aparece aqui.</span></div>
+    <div class="linha">
+      <span class="dica">Ctrl+Enter insere · Esc fecha</span>
+      <label>Tamanho <select id="fx-tam">
+        <option value="0.7">pequeno</option>
+        <option value="1" selected>médio</option>
+        <option value="1.5">grande</option>
+        <option value="2.2">muito grande</option>
+      </select></label>
+      <button id="fx-cancelar" type="button">Cancelar</button>
+      <button id="fx-inserir" type="button" class="pri" disabled>Inserir</button>
+    </div>
+  </div>
+</div>
+
+<input type="file" id="abrir" accept=".quadro,.excalidraw,.json,application/json" hidden>
+
+<script type="module">
+import React from "react";
+import { createRoot } from "react-dom/client";
+import {
+  Excalidraw, MainMenu, CaptureUpdateAction, convertToExcalidrawElements, restoreElements,
+  exportToSvg, getSceneVersion, newElementWith, languages
+} from "@excalidraw/excalidraw";
+
+// o Excalidraw só lista as línguas com ≥ 85 % traduzido e o português europeu está a 83 %:
+// acrescenta-se à lista (o que falta aparece em inglês), em vez de ficar tudo em inglês ou em português do Brasil
+if (!languages.some(l => l.code === "pt-PT")) languages.push({ code: "pt-PT", label: "Português" });
+
+const h = React.createElement;
+const $ = id => document.getElementById(id);
+
+// ───────────────────────── estado ─────────────────────────
+// PAG: páginas da aula; cada uma { elements, vista: { scrollX, scrollY, zoom } }. Os ficheiros (imagens, fórmulas)
+// ficam todos juntos no Excalidraw (api.getFiles()), seja qual for a página.
+let api = null;
+let PAG = [{ elements: [], vista: null }];
+let cur = 0;
+let ficheiro = null;           // FileSystemFileHandle do último «Guardar» (Ctrl+S volta a guardar no mesmo ficheiro)
+let selFx = null;              // fórmula selecionada (para editar)
+let temaAtual = document.documentElement.classList.contains("escuro") ? "dark" : "light";
+
+// pequena loja para a barra (React) saber quando mudar
+const ouvintes = new Set();
+let snap = "";
+const avisa = () => { snap = `${cur}/${PAG.length}/${selFx ? selFx.id : ""}`; ouvintes.forEach(f => f()); };
+const subscreve = f => (ouvintes.add(f), () => ouvintes.delete(f));
+
+const hoje = () => {
+  const d = new Date(), z = n => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`;
+};
+const toast = (message, duration = 2500) => api && api.setToast({ message, duration, closable: true });
+
+// ───────────────────────── IndexedDB (cópia automática no navegador) ─────────────────────────
+const BD = "apps-mat-quadro";
+function bd() {
+  return new Promise((ok, falha) => {
+    const r = indexedDB.open(BD, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("kv");
+    r.onsuccess = () => ok(r.result);
+    r.onerror = () => falha(r.error);
+  });
+}
+async function bdLer(k) {
+  const d = await bd();
+  return new Promise((ok, falha) => {
+    const r = d.transaction("kv").objectStore("kv").get(k);
+    r.onsuccess = () => ok(r.result); r.onerror = () => falha(r.error);
+  });
+}
+async function bdGuardar(k, v) {
+  const d = await bd();
+  return new Promise((ok, falha) => {
+    const t = d.transaction("kv", "readwrite");
+    t.objectStore("kv").put(v, k);
+    t.oncomplete = ok; t.onerror = () => falha(t.error);
+  });
+}
+
+// ───────────────────────── páginas ─────────────────────────
+function vistaAtual() {
+  const s = api.getAppState();
+  return { scrollX: s.scrollX, scrollY: s.scrollY, zoom: s.zoom.value };
+}
+function guardaPagAtual() {
+  if (!api) return;
+  PAG[cur] = { elements: api.getSceneElements().map(e => e), vista: vistaAtual() };
+}
+function mostraPag(n) {
+  cur = Math.max(0, Math.min(PAG.length - 1, n));
+  const p = PAG[cur], v = p.vista;
+  const appState = { selectedElementIds: {}, editingTextElement: null };
+  if (v) Object.assign(appState, { scrollX: v.scrollX, scrollY: v.scrollY, zoom: { value: v.zoom } });
+  else Object.assign(appState, { scrollX: 0, scrollY: 0, zoom: { value: 1 } });
+  api.updateScene({ elements: p.elements, appState, captureUpdate: CaptureUpdateAction.NEVER });
+  api.history.clear();
+  selFx = null;
+  avisa();
+  agendaGuardar();
+}
+function vaiPag(n) {
+  if (n < 0 || n >= PAG.length || n === cur) return;
+  guardaPagAtual();
+  mostraPag(n);
+}
+function novaPag() {
+  guardaPagAtual();
+  PAG.splice(cur + 1, 0, { elements: [], vista: null });
+  mostraPag(cur + 1);
+  toast(`Página ${cur + 1} de ${PAG.length}`, 1500);
+}
+function apagaPag() {
+  const vazia = api.getSceneElements().length === 0;
+  if (!vazia && !confirm(`Apagar a página ${cur + 1} e tudo o que tem?`)) return;
+  if (PAG.length === 1) { PAG = [{ elements: [], vista: null }]; mostraPag(0); return; }
+  PAG.splice(cur, 1);
+  mostraPag(Math.min(cur, PAG.length - 1));
+  toast(`Página apagada. Agora: ${cur + 1} de ${PAG.length}`);
+}
+function novaAula() {
+  guardaPagAtual();
+  const algo = PAG.some(p => p.elements.length);
+  if (algo && !confirm("Começar uma aula nova? O que está no quadro sai daqui (guarda primeiro, se quiseres).")) return;
+  PAG = [{ elements: [], vista: null }];
+  ficheiro = null;
+  mostraPag(0);
+  api.setActiveTool({ type: "freedraw" });
+}
+
+// ───────────────────────── guardar no navegador ─────────────────────────
+let tGuardar = 0, assinatura = "";
+function ficheirosUsados() {
+  const todos = api.getFiles(), usados = {};
+  for (const p of PAG) for (const e of p.elements) if (e.fileId && todos[e.fileId]) usados[e.fileId] = todos[e.fileId];
+  return usados;
+}
+function estadoAula() {
+  guardaPagAtual();
+  return {
+    type: "quadro-apps-matematica", version: 1, data: hoje(), pagina: cur,
+    paginas: PAG.map(p => ({ elements: p.elements, vista: p.vista })),
+    files: ficheirosUsados()
+  };
+}
+function agendaGuardar() {
+  clearTimeout(tGuardar);
+  tGuardar = setTimeout(() => {
+    bdGuardar("aula", estadoAula()).catch(e => console.warn("Não guardou no navegador:", e));
+  }, 700);
+}
+function aoMudar(elements, appState, files) {
+  // tema (o do menu do Excalidraw) → mesma chave do weblog
+  if (appState.theme !== temaAtual) {
+    temaAtual = appState.theme;
+    document.documentElement.classList.toggle("escuro", temaAtual === "dark");
+    localStorage.setItem("quarto-color-scheme", temaAtual === "dark" ? "alternate" : "default");
+  }
+  // fórmula selecionada (para o √x a editar)
+  const ids = Object.keys(appState.selectedElementIds || {});
+  let f = null;
+  if (ids.length === 1) {
+    const e = elements.find(x => x.id === ids[0]);
+    if (e && e.type === "image" && e.customData && e.customData.latex != null) f = e;
+  }
+  if ((f && f.id) !== (selFx && selFx.id)) { selFx = f; avisa(); } else selFx = f;
+  // guardar só quando o desenho mudou (o onChange também chega com o rato a mexer)
+  const a = `${cur}:${getSceneVersion(elements)}:${Object.keys(files).length}`;
+  if (a !== assinatura) { assinatura = a; agendaGuardar(); }
+}
+
+// ───────────────────────── ficheiro .quadro ─────────────────────────
+async function guardarAula(como = false) {
+  const texto = JSON.stringify(estadoAula());
+  const nome = `aula-${hoje()}.quadro`;
+  if (window.showSaveFilePicker) {
+    try {
+      if (!ficheiro || como) {
+        ficheiro = await showSaveFilePicker({
+          suggestedName: nome,
+          types: [{ description: "Aula do quadro", accept: { "application/json": [".quadro"] } }]
+        });
+      }
+      const w = await ficheiro.createWritable();
+      await w.write(new Blob([texto], { type: "application/json" }));
+      await w.close();
+      toast(`Guardada em «${ficheiro.name}» (${PAG.length} ${PAG.length === 1 ? "página" : "páginas"})`);
+      return;
+    } catch (e) {
+      if (e && e.name === "AbortError") return;
+      console.warn(e); ficheiro = null;
+    }
+  }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([texto], { type: "application/json" }));
+  a.download = nome;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  toast(`Descarregada como «${nome}»`);
+}
+function abrirAula() { $("abrir").value = ""; $("abrir").click(); }
+$("abrir").addEventListener("change", async () => {
+  const f = $("abrir").files[0];
+  if (!f) return;
+  try {
+    const d = JSON.parse(await f.text());
+    carregaDados(d);
+    ficheiro = null;
+    toast(`Aberta: «${f.name}» (${PAG.length} ${PAG.length === 1 ? "página" : "páginas"})`);
+  } catch (e) {
+    console.warn(e);
+    toast("Este ficheiro não é uma aula do quadro nem um desenho do Excalidraw.", 4000);
+  }
+});
+function carregaDados(d) {
+  let pags;
+  if (d && d.type === "quadro-apps-matematica" && Array.isArray(d.paginas)) pags = d.paginas;
+  else if (d && d.type === "excalidraw" && Array.isArray(d.elements)) pags = [{ elements: d.elements, vista: null }];
+  else throw new Error("formato desconhecido");
+  const files = d.files || {};
+  if (Object.keys(files).length) api.addFiles(Object.values(files));
+  PAG = pags.map(p => ({ elements: restoreElements(p.elements || [], null), vista: p.vista || null }));
+  if (!PAG.length) PAG = [{ elements: [], vista: null }];
+  mostraPag(Math.min(d.pagina || 0, PAG.length - 1));
+  if (!PAG[cur].vista && PAG[cur].elements.length) api.scrollToContent(undefined, { fitToContent: true });
+}
+
+// ───────────────────────── PDF da aula ─────────────────────────
+async function pdfAula() {
+  const est = estadoAula();
+  const pags = est.paginas.filter(p => p.elements.some(e => !e.isDeleted));
+  if (!pags.length) { toast("A aula está vazia."); return; }
+  const w = window.open("", "_blank");     // abre já (dentro do clique), senão o navegador bloqueia
+  if (!w) { toast("O navegador bloqueou a janela do PDF: autoriza as janelas deste site.", 4500); return; }
+  w.document.write("<p style='font:1rem system-ui;padding:2rem'>A preparar o PDF…</p>");
+  const fundo = api.getAppState().viewBackgroundColor || "#ffffff";
+  const svgs = [];
+  for (const p of pags) {
+    const svg = await exportToSvg({
+      elements: p.elements,
+      appState: { exportBackground: true, viewBackgroundColor: fundo, exportWithDarkMode: false },
+      files: est.files, exportPadding: 24
+    });
+    svgs.push(svg.outerHTML);
+  }
+  const d = new Date();
+  const titulo = `Aula de ${d.toLocaleDateString("pt-PT")}`;
+  w.document.open();
+  w.document.write(`<!doctype html><html lang="pt-PT"><head><meta charset="utf-8"><title>${titulo}</title><style>
+    @page { size: A4 landscape; margin: 10mm; }
+    html, body { margin: 0; background: #888; font: 14px system-ui, sans-serif; }
+    .barra { position: sticky; top: 0; background: #170C3A; color: #fff; padding: .6rem 1rem; display: flex; gap: 1rem; align-items: center; }
+    .barra button { font: inherit; padding: .35rem .9rem; border-radius: 6px; border: 0; background: #FB9E07; color: #170C3A; font-weight: 700; cursor: pointer; }
+    .pg { width: 277mm; height: 190mm; margin: 8mm auto; background: #fff; display: flex; align-items: center; justify-content: center;
+          position: relative; box-shadow: 0 2px 10px rgba(0,0,0,.3); overflow: hidden; }
+    .pg svg { max-width: 100%; max-height: 100%; width: auto; height: auto; }   /* tamanho natural; só encolhe se não couber */
+    .num { position: absolute; right: 4mm; bottom: 2mm; color: #888; font-size: 9pt; }
+    @media print { html, body { background: #fff; } .barra { display: none; }
+      .pg { margin: 0; box-shadow: none; break-after: page; } .pg:last-child { break-after: auto; } }
+  </style></head><body>
+  <div class="barra"><b>${titulo}</b> · ${svgs.length} ${svgs.length === 1 ? "página" : "páginas"}
+    <button onclick="print()">Imprimir / Guardar como PDF</button></div>
+  ${svgs.map((s, i) => `<div class="pg">${s}<span class="num">${i + 1}/${svgs.length}</span></div>`).join("")}
+  </body></html>`);
+  w.document.close();
+  setTimeout(() => { try { w.focus(); w.print(); } catch (e) {} }, 600);
+}
+
+// ───────────────────────── fórmulas (MathJax → SVG → imagem) ─────────────────────────
+let mjPronto = null;
+function carregaMJ() {
+  if (!mjPronto) mjPronto = new Promise((ok, falha) => {
+    const s = document.createElement("script");
+    s.src = "https://cdn.jsdelivr.net/npm/mathjax@4.1.3/tex-svg.js";
+    s.async = true;
+    s.onload = () => MathJax.startup.promise.then(ok, falha);
+    s.onerror = () => falha(new Error("não carregou o MathJax"));
+    document.head.appendChild(s);
+  });
+  return mjPronto;
+}
+// vírgula decimal: 1,5 → 1{,}5 (sem o espaço de pontuação do TeX)
+const prepara = t => t.replace(/(\d),(?=\d)/g, "$1{,}");
+
+async function texParaSvg(tex) {
+  await carregaMJ();
+  const no = await MathJax.tex2svgPromise(prepara(tex), { display: true });
+  const err = no.querySelector("[data-mjx-error]");
+  if (err) return { erro: err.getAttribute("data-mjx-error") || "erro no LaTeX" };
+  const svg = no.querySelector("svg");
+  return svg ? { svg } : { erro: "erro no LaTeX" };
+}
+
+const ATALHOS = [
+  ["a/b", "\\dfrac{▮}{}"], ["√", "\\sqrt{▮}"], ["ⁿ√", "\\sqrt[▮]{}"], ["x²", "^{▮}"], ["xₙ", "_{▮}"],
+  ["vetor", "\\overrightarrow{▮}"], ["π", "\\pi"], ["θ", "\\theta"], ["α", "\\alpha"], ["≤", "\\leq "], ["≥", "\\geq "], ["≠", "\\neq "],
+  ["±", "\\pm "], ["×", "\\times "], ["∞", "\\infty"], ["⇔", "\\Leftrightarrow "], ["⇒", "\\Rightarrow "], ["∈", "\\in "],
+  ["ℝ", "\\mathbb{R}"], ["lim", "\\lim_{x \\to ▮}"], ["( )", "\\left(▮\\right)"], ["{ sistema", "\\begin{cases} ▮ \\\\  \\end{cases}"],
+  ["sin", "\\sin "], ["cos", "\\cos "], ["tan", "\\tan "], ["log", "\\log_{▮}"], ["ln", "\\ln "]
+];
+{
+  const caixa = $("fx-atalhos");
+  for (const [rot, tex] of ATALHOS) {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = rot; b.title = tex.replace("▮", "");
+    b.onclick = () => {
+      const ta = $("fx-tex"), i = ta.selectionStart, j = ta.selectionEnd, sel = ta.value.slice(i, j);
+      let ins = tex, pos = tex.indexOf("▮");
+      if (pos >= 0) ins = tex.replace("▮", sel); else pos = tex.length;
+      ta.setRangeText(ins, i, j, "end");
+      const p = i + pos + sel.length;
+      ta.setSelectionRange(p, p);
+      ta.focus(); preVer();
+    };
+    caixa.appendChild(b);
+  }
+}
+
+let editando = null;   // elemento da fórmula que se está a editar (ou null = nova)
+let ultimo = null;     // último resultado válido da pré-visualização { tex, svg }
+let tPre = 0, pedido = 0;
+
+function abreFormula() {
+  editando = selFx;
+  $("fx-titulo").textContent = editando ? "Editar a fórmula" : "Fórmula";
+  $("fx-inserir").textContent = editando ? "Trocar" : "Inserir";
+  $("fx-tex").value = editando ? editando.customData.latex : ($("fx-tex").dataset.ultima || "");
+  $("fx-tam").value = editando ? String(editando.customData.escala || 1) : ($("fx-tam").dataset.ultima || "1");
+  $("fx-fundo").hidden = false;
+  $("fx-tex").focus(); $("fx-tex").select();
+  preVer(true);
+  gcEvt(editando ? "editar fórmula" : "fórmula");
+}
+function fechaFormula() {
+  $("fx-fundo").hidden = true;
+  editando = null;
+  document.querySelector(".excalidraw")?.focus?.();
+}
+function preVer(ja) {
+  clearTimeout(tPre);
+  tPre = setTimeout(async () => {
+    const tex = $("fx-tex").value.trim(), n = ++pedido, prev = $("fx-prev");
+    ultimo = null; $("fx-inserir").disabled = true;
+    if (!tex) { prev.innerHTML = '<span class="vazio">A pré-visualização aparece aqui.</span>'; return; }
+    if (!window.MathJax || !MathJax.tex2svgPromise) prev.innerHTML = '<span class="vazio">A carregar o MathJax…</span>';
+    try {
+      const r = await texParaSvg(tex);
+      if (n !== pedido) return;
+      if (r.erro) { prev.innerHTML = ""; const s = document.createElement("span"); s.className = "erro"; s.textContent = "LaTeX: " + r.erro; prev.appendChild(s); return; }
+      prev.innerHTML = ""; const c = r.svg.cloneNode(true); c.style.fontSize = "1.6rem"; prev.appendChild(c);
+      ultimo = { tex, svg: r.svg }; $("fx-inserir").disabled = false;
+    } catch (e) {
+      if (n === pedido) prev.innerHTML = '<span class="erro">Não foi possível carregar o MathJax (sem internet?).</span>';
+    }
+  }, ja ? 0 : 160);
+}
+$("fx-tex").addEventListener("input", () => preVer());
+$("fx-tam").addEventListener("change", () => { $("fx-tam").dataset.ultima = $("fx-tam").value; });
+$("fx-cancelar").onclick = fechaFormula;
+$("fx-inserir").onclick = () => inserirFormula();
+$("fx-fundo").addEventListener("pointerdown", e => { if (e.target === $("fx-fundo")) fechaFormula(); });
+$("fx").addEventListener("keydown", e => {
+  if (e.key === "Escape") { e.preventDefault(); fechaFormula(); }
+  else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); inserirFormula(); }
+  e.stopPropagation();
+});
+
+const EX = 10;      // píxeis por «ex» do MathJax no tamanho médio (≈ letra de 22 px)
+const NITIDEZ = 4;  // a imagem SVG é declarada 4× maior, para continuar nítida com zoom
+async function inserirFormula() {
+  if (!ultimo || $("fx-inserir").disabled) return;
+  const { tex, svg: original } = ultimo;
+  const escala = parseFloat($("fx-tam").value) || 1;
+  const s = api.getAppState();
+  const cor = s.currentItemStrokeColor || "#1e1e1e";
+  const svg = original.cloneNode(true);
+  const wEx = parseFloat(svg.getAttribute("width")), hEx = parseFloat(svg.getAttribute("height"));
+  const w = wEx * EX * escala, hh = hEx * EX * escala;
+  svg.removeAttribute("style");
+  svg.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+  svg.setAttribute("width", (w * NITIDEZ).toFixed(1));
+  svg.setAttribute("height", (hh * NITIDEZ).toFixed(1));
+  svg.setAttribute("color", cor);
+  svg.style.color = cor;
+  const xml = new XMLSerializer().serializeToString(svg);
+  const dataURL = "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(xml)));
+  const fileId = "fx-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  api.addFiles([{ id: fileId, dataURL, mimeType: "image/svg+xml", created: Date.now() }]);
+
+  let x, y, largura = w, altura = hh;
+  const todos = api.getSceneElementsIncludingDeleted();
+  if (editando) {
+    // mantém o canto e a ampliação que a fórmula tinha (se foi esticada à mão)
+    const ant = todos.find(e => e.id === editando.id) || editando;
+    const f = ant.customData && ant.customData.w0 ? ant.width / ant.customData.w0 : 1;
+    largura = w * f; altura = hh * f; x = ant.x; y = ant.y;
+  } else {
+    const z = s.zoom.value;
+    x = -s.scrollX + s.width / (2 * z) - w / 2;
+    y = -s.scrollY + s.height / (2 * z) - hh / 2;
+  }
+  const [el] = convertToExcalidrawElements([{
+    type: "image", fileId, x, y, width: largura, height: altura, status: "saved",
+    customData: { latex: tex, escala, cor, w0: w }
+  }]);
+  const novos = editando
+    ? todos.map(e => e.id === editando.id ? newElementWith(e, { isDeleted: true }) : e).concat(el)
+    : todos.concat(el);
+  api.updateScene({
+    elements: novos,
+    appState: { selectedElementIds: { [el.id]: true } },
+    captureUpdate: CaptureUpdateAction.IMMEDIATELY
+  });
+  $("fx-tex").dataset.ultima = editando ? "" : tex;
+  fechaFormula();
+  api.setActiveTool({ type: "selection" });
+}
+
+// ───────────────────────── teclas ─────────────────────────
+const aEscrever = t => t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable);
+window.addEventListener("keydown", e => {
+  if (!api || !$("fx-fundo").hidden) return;
+  const ctrl = e.ctrlKey || e.metaKey;
+  if (ctrl && !e.altKey && e.key.toLowerCase() === "s") { e.preventDefault(); e.stopPropagation(); guardarAula(e.shiftKey); return; }
+  if (ctrl && !e.altKey && e.key.toLowerCase() === "o") { e.preventDefault(); e.stopPropagation(); abrirAula(); return; }
+  if (aEscrever(e.target) || ctrl || e.altKey) return;
+  if (e.key === "PageDown") { e.preventDefault(); e.stopPropagation(); vaiPag(cur + 1); }
+  else if (e.key === "PageUp") { e.preventDefault(); e.stopPropagation(); vaiPag(cur - 1); }
+}, true);
+window.addEventListener("beforeunload", () => { try { bdGuardar("aula", estadoAula()); } catch (e) {} });
+
+// ───────────────────────── interface ─────────────────────────
+function Barra() {
+  React.useSyncExternalStore(subscreve, () => snap);
+  const b = (props, txt) => h("button", Object.assign({ type: "button" }, props), txt);
+  return h("div", { className: "qbarra" },
+    b({ className: "fx" + (selFx ? " editar" : ""), title: selFx ? "Editar a fórmula selecionada" : "Fórmula em LaTeX", onClick: abreFormula }, "√x"),
+    h("span", { className: "sep" }),
+    b({ title: "Página anterior (PageUp)", disabled: cur === 0, onClick: () => vaiPag(cur - 1) }, "◀"),
+    h("span", { className: "pag", title: "Página atual / número de páginas" }, `${cur + 1} / ${PAG.length}`),
+    b({ title: "Página seguinte (PageDown)", disabled: cur >= PAG.length - 1, onClick: () => vaiPag(cur + 1) }, "▶"),
+    b({ title: "Página nova a seguir a esta", onClick: novaPag }, "+"),
+    h("span", { className: "sep" }),
+    b({ title: "Ecrã inteiro", onClick: () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen() }, "⛶")
+  );
+}
+
+const Item = (props, txt) => h(MainMenu.Item, props, txt);
+function Menu() {
+  return h(MainMenu, null,
+    Item({ onSelect: novaAula }, "Nova aula"),
+    Item({ onSelect: abrirAula, shortcut: "Ctrl+O" }, "Abrir aula…"),
+    Item({ onSelect: () => guardarAula(false), shortcut: "Ctrl+S" }, "Guardar aula"),
+    Item({ onSelect: () => guardarAula(true), shortcut: "Ctrl+Shift+S" }, "Guardar aula como…"),
+    Item({ onSelect: pdfAula }, "PDF da aula (todas as páginas)"),
+    h(MainMenu.DefaultItems.SaveAsImage),
+    h(MainMenu.Separator),
+    Item({ onSelect: novaPag }, "Página nova"),
+    Item({ onSelect: apagaPag }, "Apagar esta página"),
+    h(MainMenu.DefaultItems.ClearCanvas),
+    h(MainMenu.Separator),
+    h(MainMenu.DefaultItems.ToggleTheme),
+    h(MainMenu.DefaultItems.ChangeCanvasBackground),
+    h(MainMenu.DefaultItems.Help),
+    h(MainMenu.Separator),
+    h(MainMenu.ItemLink, { href: "../" }, "Aplicações Interativas de Matemática")
+  );
+}
+
+function App({ inicial }) {
+  return h(Excalidraw, {
+    excalidrawAPI: a => {
+      if (api) return;
+      api = a;
+      window.quadroAPI = a;   // para testes na consola
+      setTimeout(() => {
+        api.setActiveTool({ type: "freedraw" });
+        api.history.clear();
+        avisa();
+      }, 0);
+    },
+    initialData: inicial,
+    langCode: "pt-PT",
+    autoFocus: true,          // as teclas (P, E, V, PageDown…) funcionam logo, sem clicar primeiro
+    name: `aula-${hoje()}`,
+    onChange: aoMudar,
+    UIOptions: {
+      canvasActions: { loadScene: false, saveToActiveFile: false, export: false, saveAsImage: true,
+                       toggleTheme: true, changeViewBackgroundColor: true, clearCanvas: true }
+    },
+    renderTopRightUI: () => h(Barra)
+  }, h(Menu));
+}
+
+// ───────────────────────── arranque ─────────────────────────
+(async () => {
+  let guardado = null;
+  try { guardado = await bdLer("aula"); } catch (e) { console.warn("Sem IndexedDB:", e); }
+  const inicial = { appState: { theme: temaAtual }, scrollToContent: false };
+  if (guardado && Array.isArray(guardado.paginas) && guardado.paginas.length) {
+    PAG = guardado.paginas.map(p => ({ elements: restoreElements(p.elements || [], null), vista: p.vista || null }));
+    cur = Math.min(guardado.pagina || 0, PAG.length - 1);
+    const v = PAG[cur].vista;
+    inicial.elements = PAG[cur].elements;
+    inicial.files = guardado.files || {};
+    if (v) Object.assign(inicial.appState, { scrollX: v.scrollX, scrollY: v.scrollY, zoom: { value: v.zoom } });
+  }
+  snap = `${cur}/${PAG.length}/`;
+  $("carregar").remove();
+  createRoot($("app")).render(h(App, { inicial }));
+})();
+</script>
+</body>
+</html>
