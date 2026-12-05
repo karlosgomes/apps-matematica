@@ -157,7 +157,7 @@
 <div id="aviso" role="status"></div>
 <div class="barra">
   <button type="button" id="b-fixo" title="Fixar (esconder as setas, para projetar)">🔒</button>
-  <button type="button" id="b-el" title="Corrente de eletrões na barra (ligar/desligar)">⚡</button>
+  <button type="button" id="b-el" title="Onda de pressão na barra (ligar/desligar)">〰</button>
   <button type="button" id="b-som" title="Som: tocar ao entrar no cor de rosa (30 min), no laranja (20 min), no vermelho (10 min) e no fim">🔕</button>
   <button type="button" id="b-letra" title="Letra xkcd / letra normal">Aa</button>
   <button type="button" id="b-tema" title="Modo claro/escuro">☾</button>
@@ -273,7 +273,7 @@
   $("b-som").onclick = () => { S.som = !S.som; aplicaSom(S.som); guardar(); if (S.som) nota(ctxAudio()?.currentTime + 0.05 || 0, 880, 0.8, 0.25); };
   document.addEventListener("pointerdown", () => { if (S.som) ctxAudio(); });
 
-  // eletrões (botão ⚡; ligados por omissão)
+  // onda de pressão na barra (botão 〰; ligada por omissão)
   const aplicaEl = on => { $("b-el").classList.toggle("ligado", on); $("b-el").style.opacity = on ? 1 : 0.45; };
   aplicaEl(S.eletroes !== false);
   $("b-el").onclick = () => { S.eletroes = S.eletroes === false; aplicaEl(S.eletroes); guardar(); };
@@ -376,24 +376,23 @@
     etapa = nova;
   }
 
-  // ---------- «corrente de eletrões» na parte decorrida da barra (pedido do utilizador, 2026-12-05) ----------
-  // Pontos com um rasto curto a correr da esquerda para a direita, cada um à sua altura e velocidade (fixas, pseudoaleatórias);
-  // só aparecem na parte decorrida, por isso entram pela esquerda e desaparecem na frente da barra.
+  // ---------- «onda de pressão» na parte decorrida da barra (pedido do utilizador, 2026-12-05; antes eram eletrões) ----------
+  // Traços verticais, como as camadas de ar de uma onda sonora: cada traço oscila à volta da sua posição de equilíbrio,
+  // x = x₀ + A sin(k x₀ − ω t), e as zonas de compressão (traços juntos) e de rarefação (afastados) deslocam-se para a direita.
+  // A k < 1 garante que os traços nunca se cruzam. Só aparecem na parte decorrida.
   const semMov = matchMedia("(prefers-reduced-motion: reduce)");
-  const fr = x => x - Math.floor(x), aleat = (i, k) => fr(Math.sin(i * 12.9898 + k * 78.233) * 43758.5453);
   function eletroes(c, W, xL, xR, yT, yB, cor, rad) {
     if (S.eletroes === false || semMov.matches || xR - xL < 2) return;
-    const t = performance.now() / 1000, L = W + 20, n = Math.ceil(W / 24);
-    c.save(); c.beginPath(); c.rect(xL, 0, xR - xL, yB + rad * 3); c.clip();
-    c.fillStyle = cor; c.strokeStyle = cor; c.lineCap = "round";
-    for (let i = 0; i < n; i++) {
-      const v = 22 + 26 * aleat(i, 2), y = yT + (0.2 + 0.6 * aleat(i, 3)) * (yB - yT);
-      const x = -10 + fr((aleat(i, 1) * L + v * t) / L) * L;
-      if (x > xR + rad) continue;
-      c.globalAlpha = 0.35; c.lineWidth = rad * 1.1; c.beginPath(); c.moveTo(x - rad * 3.2, y); c.lineTo(x, y); c.stroke();
-      c.globalAlpha = 0.95; c.beginPath(); c.arc(x, y, rad, 0, 2 * Math.PI); c.fill();
+    const t = performance.now() / 1000, d = Math.max(5, rad * 2.6), lambda = 14 * d, k = 2 * Math.PI / lambda,
+          A = 0.75 / k, w = k * 45;                                  // velocidade da onda: 45 px/s
+    c.save(); c.beginPath(); c.rect(xL, 0, xR - xL, yB + 4 * rad); c.clip();
+    c.strokeStyle = cor; c.lineWidth = Math.max(1.2, rad * 0.75); c.globalAlpha = 0.85; c.lineCap = "butt";
+    c.beginPath();
+    for (let x0 = xL - 2 * A; x0 <= xR + 2 * A; x0 += d) {
+      const x = x0 + A * Math.sin(k * x0 - w * t);
+      c.moveTo(x, yT); c.lineTo(x, yB);
     }
-    c.restore();
+    c.stroke(); c.restore();
   }
   function eletroesNormal(prog, cls) {
     const cv = $("r-el"), dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
@@ -401,7 +400,7 @@
     if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
     const c = cv.getContext("2d"); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
     if (prog <= 0) return;
-    eletroes(c, W, 0, prog * W - 1, H * 0.22, H * 0.78, css(cls ? "--" + cls : "--ok"), Math.max(1.6, H * 0.17));
+    eletroes(c, W, 0, prog * W - 1, H * 0.12, H * 0.88, css(cls ? "--" + cls : "--ok"), Math.max(1.6, H * 0.17));
   }
 
   // ---------- barra do tempo «desenhada à mão» (só com a letra xkcd) ----------
@@ -418,7 +417,7 @@
     const v = cv.getContext("2d"); v.setTransform(1, 0, 0, 1, 0, 0); v.clearRect(0, 0, cv.width, cv.height); v.drawImage(bx.base, 0, 0);
     if (prog > 0) {
       v.setTransform(dpr, 0, 0, dpr, 0, 0); v.save(); v.clip(bx.contorno);
-      eletroes(v, W, 0, bx.xp - 2, bx.y0 + 2, bx.y1 - 2, css(cls ? "--" + cls : "--ok"), Math.max(1.8, H * 0.12));
+      eletroes(v, W, 0, bx.xp - 2, bx.y0 + 1, bx.y1 - 1, css(cls ? "--" + cls : "--ok"), Math.max(1.8, H * 0.12));
       v.restore();
       v.lineWidth = Math.max(1.6, H * 0.11); v.lineJoin = "miter"; v.lineCap = "round"; v.strokeStyle = css("--ink"); v.stroke(bx.contorno);
     }
