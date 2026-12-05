@@ -87,8 +87,9 @@
   .restante.rosa .val { color: var(--rosa); }
   .restante.aviso .val { color: var(--aviso); }
   .restante.fim .val { color: var(--fim); }
-  .barra-prog { height: clamp(8px, 1.4vmin, 14px); background: var(--soft); border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
-  .barra-prog > div { height: 100%; width: 0; background: var(--ok); transition: width .8s linear, background .4s; }
+  .barra-prog { height: clamp(8px, 1.4vmin, 14px); background: var(--soft); border: 1px solid var(--line); border-radius: 999px; overflow: hidden; position: relative; }
+  /* a parte pintada é o tempo que FALTA (à direita, como no mostrador); a decorrida fica vazia à esquerda */
+  .barra-prog > div { position: absolute; top: 0; bottom: 0; right: 0; width: 100%; background: var(--ok); border-radius: 999px; transition: width .8s linear, background .4s; }
   .restante.rosa .barra-prog > div { background: var(--rosa); }
   .restante.aviso .barra-prog > div { background: var(--aviso); }
   .restante.fim .barra-prog > div { background: var(--fim); }
@@ -357,7 +358,7 @@
       rot = "Tempo restante"; val = "Terminou"; prog = 1; cls = "fim";
     }
     $("r-rot").textContent = rot; escreve($("r-val"), val);
-    $("r-barra").style.width = (100 * prog).toFixed(2) + "%";
+    $("r-barra").style.width = (100 * (1 - prog)).toFixed(2) + "%";   // pintado = tempo que falta
     if (S.xkcd) barraXkcd(prog, cls);
     if (cls !== estado) { for (const k of ["rosa", "aviso", "fim"]) r.classList.toggle(k, cls === k); estado = cls; }
     // som: só quando se passa para a etapa seguinte com o tempo a correr (não ao abrir a página nem ao mexer nas horas)
@@ -387,13 +388,13 @@
     for (let x = x1 - r; x >= x0 + r; x -= 3) pts.push([x, y1 + a * onda(x, 2)]);
     for (let t = Math.PI / 2; t <= 3 * Math.PI / 2; t += 0.2) pts.push([x0 + r + (r + a * onda(t * 40, 3)) * Math.cos(t), (y0 + y1) / 2 + r * Math.sin(t)]);
     const caminho = () => { c.beginPath(); pts.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath(); };
-    // parte decorrida: pintada dentro do contorno, com a frente também ondulada
+    // parte que falta: pintada dentro do contorno, à direita da frente (também ondulada); a decorrida fica vazia
     const xp = x0 + prog * (x1 - x0);
-    if (prog > 0) {
+    if (prog < 1) {
       c.save(); caminho(); c.clip();
-      c.beginPath(); c.moveTo(0, 0);
+      c.beginPath(); c.moveTo(W, 0);
       for (let y = 0; y <= H; y += 2) c.lineTo(xp + a * 1.2 * onda(y * 6, 4), y);
-      c.lineTo(0, H); c.closePath();
+      c.lineTo(W, H); c.closePath();
       c.fillStyle = css(cls ? "--" + cls : "--ok"); c.fill(); c.restore();
     }
     caminho(); c.lineWidth = Math.max(1.6, H * 0.11); c.lineJoin = c.lineCap = "round"; c.strokeStyle = css("--ink"); c.stroke();
