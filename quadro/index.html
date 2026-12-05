@@ -654,6 +654,9 @@ function App({ inicial }) {
       canvasActions: { loadScene: false, saveToActiveFile: false, export: false, saveAsImage: true,
                        toggleTheme: true, changeViewBackgroundColor: true, clearCanvas: true }
     },
+    // apps do site (e do mesmo servidor, para testes) podem ser incorporadas a funcionar (ferramenta «Incorporar web»
+    // ou colar o endereço com Ctrl+V); o resto segue a lista do Excalidraw (YouTube, Figma…)
+    validateEmbeddable: link => (/^https:\/\/karlosgomes\.github\.io\//.test(link) || link.startsWith(location.origin + "/")) || undefined,
     renderTopRightUI: () => h(Barra)
   }, h(Menu));
 }
