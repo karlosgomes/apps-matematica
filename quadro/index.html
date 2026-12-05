@@ -605,6 +605,7 @@ function Menu() {
     h(MainMenu.Separator),
     Item({ onSelect: novaPag }, "Página nova"),
     Item({ onSelect: apagaPag }, "Apagar esta página"),
+    Item({ onSelect: reporBibliotecasBase }, "Repor as bibliotecas de base"),
     h(MainMenu.DefaultItems.ClearCanvas),
     h(MainMenu.Separator),
     h(MainMenu.DefaultItems.ToggleTheme),
@@ -632,6 +633,20 @@ async function carregaBibliotecasBase() {
     await api.updateLibrary({ libraryItems: d.libraryItems, merge: true });
     await bdGuardar("biblioteca-base", 1);
   } catch (e) { console.warn("Bibliotecas de base:", e); }
+}
+// volta a pôr só as formas de base que faltam (pelo id), sem duplicar nem mexer nas outras
+async function reporBibliotecasBase() {
+  try {
+    const r = await fetch("bibliotecas-base.json");
+    if (!r.ok) throw new Error(r.status);
+    const d = await r.json();
+    const tem = new Set(((await bdLer("biblioteca")) || []).map(i => i.id));
+    const faltam = d.libraryItems.filter(i => !tem.has(i.id));
+    if (!faltam.length) { toast("As bibliotecas de base já estão completas."); return; }
+    await api.updateLibrary({ libraryItems: faltam, merge: true });
+    await bdGuardar("biblioteca-base", 1);
+    toast(`Repostas ${faltam.length} ${faltam.length === 1 ? "forma" : "formas"} das bibliotecas de base.`);
+  } catch (e) { console.warn(e); toast("Não consegui repor as bibliotecas (sem ligação à internet?)."); }
 }
 // com nome, o site das bibliotecas devolve-nos a este separador em vez de abrir outro com a app
 if (!window.name) window.name = "quadro-apps-matematica";
