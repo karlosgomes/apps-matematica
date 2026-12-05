@@ -298,7 +298,11 @@ function aoMudar(elements, appState, files) {
 // o ficheiro .quadro leva também a Biblioteca (para a ter noutro PC); a cópia automática no navegador não
 async function textoAula() {
   const est = estadoAula();
-  try { const bib = await bdLer("biblioteca"); if (Array.isArray(bib) && bib.length) est.biblioteca = bib; } catch (e) {}
+  try {
+    // as bibliotecas de base (id "base-…") ficam de fora: qualquer PC as recebe de bibliotecas-base.json
+    const bib = ((await bdLer("biblioteca")) || []).filter(i => !String(i.id).startsWith("base-"));
+    if (bib.length) est.biblioteca = bib;
+  } catch (e) {}
   return JSON.stringify(est);
 }
 async function guardarAula(como = false) {
@@ -617,6 +621,18 @@ const bibliotecaAdaptador = {
   load: async () => { try { return { libraryItems: (await bdLer("biblioteca")) || [] }; } catch (e) { return { libraryItems: [] }; } },
   save: async ({ libraryItems }) => { await bdGuardar("biblioteca", libraryItems); }
 };
+// Bibliotecas de base (Math Teacher Library, Mathematical Symbols, 3d coordinate systems + graphs; licença MIT,
+// créditos em bibliotecas-base.json): entram uma só vez em cada navegador; se forem apagadas, não voltam.
+async function carregaBibliotecasBase() {
+  try {
+    if (await bdLer("biblioteca-base")) return;
+    const r = await fetch("bibliotecas-base.json");
+    if (!r.ok) return;
+    const d = await r.json();
+    await api.updateLibrary({ libraryItems: d.libraryItems, merge: true });
+    await bdGuardar("biblioteca-base", 1);
+  } catch (e) { console.warn("Bibliotecas de base:", e); }
+}
 // com nome, o site das bibliotecas devolve-nos a este separador em vez de abrir outro com a app
 if (!window.name) window.name = "quadro-apps-matematica";
 
@@ -628,6 +644,7 @@ function App({ inicial }) {
       if (api) return;
       api = a;
       setTimeout(() => setApiBib(a), 0);
+      setTimeout(carregaBibliotecasBase, 1500);   // depois de a Biblioteca guardada ter sido lida
       window.quadroAPI = a;   // para testes na consola
       setTimeout(() => {
         api.setActiveTool({ type: "freedraw" });
