@@ -27,6 +27,13 @@
   #qexpr { color: var(--q); }
   #qexpr:focus { border-color: var(--q); }
   #qexpr::placeholder { color: var(--q); opacity: 0.6; }
+  /* menu do botão direito («Copiar link da cena») e aviso por baixo */
+  #menu { position: fixed; z-index: 3; display: none; flex-direction: column; min-width: 9em; padding: 3px; border: 1.5px solid var(--line); border-radius: 8px;
+          background: var(--bg); color: var(--ink); box-shadow: 0 6px 18px rgba(0,0,0,.25); font-family: "Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif; font-size: 14px; }
+  #menu button { all: unset; display: flex; align-items: center; gap: .5em; padding: .25em .6em; border-radius: 6px; cursor: pointer; white-space: nowrap; }
+  #menu button:hover, #menu button:focus-visible { background: var(--line); }
+  #toast { position: fixed; z-index: 4; left: 50%; bottom: 1.2rem; transform: translateX(-50%); padding: .45em .9em; border-radius: 8px;
+           background: var(--ink); color: var(--bg); font: 15px "Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif; opacity: 0; transition: opacity .25s; pointer-events: none; }
 </style>
 <!-- GoatCounter: contagem de visitas, sem cookies (não conta em localhost) -->
 <script data-goatcounter="https://karlosgomes.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
@@ -60,6 +67,7 @@
 </head>
 <body>
 <div id="tex" aria-hidden="true"></div>
+<div id="menu" role="menu"></div>
 <canvas id="cv" aria-label="Curva descrita pelo ponto P(x(t), y(t)) e gráficos de x(t) e y(t)"></canvas>
 <input class="inp" id="expr" type="text" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Coordenadas do ponto, por exemplo P(cos(t), sin(t))">
 <input class="inp" id="qexpr" type="text" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="Q automático" aria-label="Coordenadas do ponto de referência Q, por exemplo Q(cos(t), sin(t)); vazio, Q é automático">
@@ -1100,6 +1108,7 @@
   const dragTo = (h, x, y) => h.kind === "shift" ? dragShift(h, x) : setT(h.val(x));
   let drag = null;
   cv.addEventListener("pointerdown", e => {
+    if (e.button === 2) return;   // botão direito: é o menu (contextmenu)
     if (document.activeElement && document.activeElement.classList.contains("inp")) document.activeElement.blur();
     // um gráfico completo: arrastá-lo ao longo do eixo t (antes de mexer no tempo)
     const F = curveAt(e.clientX, e.clientY);
@@ -1210,9 +1219,84 @@
     e.preventDefault();
   });
 
+  // ---------- «Copiar link da cena» (botão direito ou toque longo): o estado num link #cena=… encurtado pelo is.gd ----------
+  // (JSON em base64 «url-safe»: expressões, intervalo, t, velocidade, botões, caixas e desfasamentos; o tema e os traços não)
+  const SKEYS = ["src", "qSrc", "aSrc", "bSrc", "t", "rate", "showX", "showY", "showR", "showXQ", "showYQ", "full", "seg", "proj", "showQ"];
+  const b64e = t => btoa(unescape(encodeURIComponent(t))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const b64d = t => decodeURIComponent(escape(atob(t.replace(/-/g, "+").replace(/_/g, "/"))));
+  function sceneLink() {
+    const o = {};
+    for (const k of SKEYS) o[k] = typeof S[k] === "number" ? +S[k].toFixed(4) : S[k];
+    if (Object.keys(SH).length) o.sh = SH;
+    return location.origin + location.pathname + "#cena=" + b64e(JSON.stringify(o));
+  }
+  let shPend = null;   // os desfasamentos só depois do update() (uma parametrização nova limpa-os)
+  function applyScene(code) {
+    let o; try { o = JSON.parse(b64d(code)); } catch (e) { return; }
+    if (!o || typeof o !== "object") return;
+    for (const k of SKEYS) if (k in o && typeof o[k] === typeof S[k]) S[k] = o[k];
+    S.rate = clamp(S.rate, RMIN, RMAX);
+    $expr.value = S.src; $qexpr.value = S.qSrc; $ta.value = S.aSrc; $tb.value = S.bSrc;
+    if (o.sh && typeof o.sh === "object") shPend = o.sh;
+  }
+  // link curto pelo is.gd (JSONP: o is.gd não tem CORS); null se falhar ou demorar mais de 5 s
+  function shorten(url) {
+    return new Promise(res => {
+      const cb = "__isgd" + Date.now(), sc = document.createElement("script");
+      const done = v => { clearTimeout(t); delete window[cb]; sc.remove(); res(v); };
+      const t = setTimeout(() => done(null), 5000);
+      window[cb] = d => done(d && d.shorturl ? d.shorturl : null);
+      sc.onerror = () => done(null);
+      sc.src = "https://is.gd/create.php?format=json&callback=" + cb + "&url=" + encodeURIComponent(url);
+      document.head.appendChild(sc);
+    });
+  }
+  async function copyScene() {
+    const url = sceneLink();
+    toast("A criar o link curto…", 6000);
+    const short = shorten(url);
+    let ok = false, used = url;
+    try {
+      if (window.ClipboardItem && navigator.clipboard && navigator.clipboard.write) {
+        // a escrita começa ainda dentro do clique (o Safari exige-o); o texto chega quando o is.gd responder
+        await navigator.clipboard.write([new ClipboardItem({ "text/plain": short.then(sh => { used = sh || url; return new Blob([used], { type: "text/plain" }); }) })]);
+      } else { used = (await short) || url; await navigator.clipboard.writeText(used); }
+      ok = true;
+    } catch (e) {
+      used = (await short) || url;
+      const ta = document.createElement("textarea"); ta.value = used; ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.appendChild(ta); ta.select(); try { ok = document.execCommand("copy"); } catch (_) {} ta.remove();
+    }
+    toast(!ok ? "Não foi possível copiar o link" : used !== url ? "Link curto copiado: " + used : "Link da cena copiado (sem encurtar)");
+  }
+  function toast(msg, ms = 2600) {
+    let el = document.getElementById("toast");
+    if (!el) { el = document.createElement("div"); el.id = "toast"; document.body.appendChild(el); }
+    el.textContent = msg; el.style.opacity = 1;
+    clearTimeout(toast.t); toast.t = setTimeout(() => { el.style.opacity = 0; }, ms);
+  }
+  const menu = document.getElementById("menu");
+  const closeMenu = () => { menu.style.display = "none"; };
+  cv.addEventListener("contextmenu", e => {
+    e.preventDefault();
+    drag = null; cv.style.cursor = "default";
+    menu.textContent = "";
+    const b = document.createElement("button"); b.setAttribute("role", "menuitem"); b.textContent = "Copiar link da cena";
+    b.addEventListener("click", () => { closeMenu(); copyScene(); });
+    menu.appendChild(b);
+    menu.style.display = "flex";
+    const w = menu.offsetWidth, h = menu.offsetHeight;
+    menu.style.left = clamp(e.clientX, 4, innerWidth - w - 4) + "px"; menu.style.top = clamp(e.clientY, 4, innerHeight - h - 4) + "px";
+    b.focus({ preventScroll: true });
+  });
+  window.addEventListener("pointerdown", e => { if (menu.style.display === "flex" && !menu.contains(e.target)) closeMenu(); }, true);
+  menu.addEventListener("keydown", e => { if (e.key === "Escape") { closeMenu(); e.preventDefault(); e.stopPropagation(); } });
+  window.addEventListener("resize", closeMenu);
+
   // valores iniciais opcionais no endereço, p. ex. index.html#p=P(2cos(t),sin(t))&a=0&b=2pi;
   // q liga o ponto Q com essa referência, p. ex. #p=P(1+2cos(2t),2+2sin(2t))&q=Q(cos(t),sin(t))
   decodeURIComponent(location.hash.slice(1)).split("&").forEach(tok => {
+    if (tok.startsWith("cena=")) { applyScene(tok.slice(5)); return; }
     const q = tok.match(/^([pqab])=(.*)$/s);
     if (!q) return;
     if (q[1] === "p") $expr.value = S.src = q[2];
@@ -1225,6 +1309,7 @@
   if (window.visualViewport) visualViewport.addEventListener("resize", resize);
   if (document.fonts) document.fonts.ready.then(draw);
   update();
+  if (shPend) { for (const k in shPend) if (typeof shPend[k] === "number") SH[k] = shPend[k]; shPend = null; }
   resize();
 })();
 </script>
