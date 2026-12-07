@@ -352,7 +352,7 @@
   // Ajuste: 1 pontos · 2 1.ª fase · 3 ordem · 4 passagens por inteiro · 5 item dividido · 6 partilha final · 7 inveja · 8 pontos verdadeiros
   // Marcadores (N jogadores): 1 itens · 2 marcas · 3 … N+1 cada volta · N+2 o último · N+3 sobras · N+4 escolha das sobras (com valores)
   // inveja: no Ajuste é o passo 7 (opção «Inveja», ligada ao início); nos Marcadores, com valores, é o último (N + 5)
-  const NSTEPS = () => S.m === "mk" ? AM.j.length + 3 + (AM.val ? 1 : 0) + (AM.val && AM.inv ? 1 : 0)
+  const NSTEPS = () => isC(S.m) ? ctSteps() : S.m === "mk" ? AM.j.length + 3 + (AM.val ? 1 : 0) + (AM.val && AM.inv ? 1 : 0)
     : S.m === "aw" ? 6 + (AJ.inv ? 1 : 0) + (AJ.r ? 1 : 0) : S.tar ? 6 : (S.inv ? 8 : 7);
   const awStep = k => k === 7 && !AJ.inv ? 8 : k;     // passo do Ajuste → estado da tabela (7 inveja, 8 pontos verdadeiros)
   const STEPNAME = ["", "Licitações", "Parte justa", "Quem fica com cada item", "Alocação provisória", "Excedente", "Alocação final", "Valor para o próprio", "Há inveja?"];
@@ -367,7 +367,7 @@
     if (k === N + 4) return "Escolha das sobras";
     return "Há inveja?";
   }
-  const stepName = k => S.m === "mk" ? stepNameMK(k) : S.m === "aw" ? STEPNAME_AW[awStep(k)] : STEPNAME[k];
+  const stepName = k => isC(S.m) ? ctStepName(k) : S.m === "mk" ? stepNameMK(k) : S.m === "aw" ? STEPNAME_AW[awStep(k)] : STEPNAME[k];
 
   // ---------- canvas e caixas ----------
   const cv = document.getElementById("cv");
@@ -407,6 +407,7 @@
     IN = { j: [], b: [], v: [], q: [], r: [], u: null };
     if (S.m === "aw") return buildInputsAW();
     if (S.m === "mk") return buildInputsMK();
+    if (isC(S.m)) return buildInputsCT();
     S.j.forEach((n, p) => IN.j.push(mkInput("nome", n, el => { S.j[p] = el.value.trim() || "J" + (p + 1); changed(); }, `Nome do jogador ${p + 1}`)));
     S.b.forEach((n, i) => IN.b.push(mkInput("nome item", n, el => { S.b[i] = el.value.trim() || "Item " + (i + 1); changed(); }, `Nome do item ${i + 1}`)));
     S.v.forEach((row, i) => IN.v.push(row.map((x, p) => mkInput("num", isFinite(x) ? fmtIn(x) : "", el => {
@@ -467,11 +468,11 @@
     const yb = H - pad - (rowO * nr + 0.3 * fs * (nr - 1));
     L.opt = { x: pad, y: yb, w, h: rowO, rows };
     const main = { x: pad, y, w, h: yb - gap - y };
-    const aw = S.m === "aw", mk = S.m === "mk";
-    const N = aw ? (AJ.r ? 4 : 2) : S.j.length, M = aw ? AJ.b.length : S.b.length;
-    const rowsIn = mk ? 2 + AM.j.length + 1 : aw ? 1 + M + 1 + 1 + (AJ.r ? 0.6 : 0) : 1 + M + (S.quotas ? 1 : 0) + 1;      // cabeçalho, itens, quotas/soma, botões
-    const inNeedH = 1.7 * fs + rowsIn * 1.75 * fs + (aw ? 0.9 : mk ? 3.1 : 2.4) * fs;
-    const inW = mk ? Math.min(main.w * (land ? 0.42 : 1), Math.max(26, 7.5 + (AM.j.length - 1) * 3.2 + (AM.val ? AM.t.length * 3.6 + 0.6 : 0)) * fs + 1.4 * fs)
+    const aw = S.m === "aw", mk = S.m === "mk", ct = isC(S.m);
+    const N = ct ? CT.j.length : aw ? (AJ.r ? 4 : 2) : S.j.length, M = ct ? CT.z.length : aw ? AJ.b.length : S.b.length;
+    const rowsIn = ct ? 2 + M + 1 + 1 + 1 : mk ? 2 + AM.j.length + 1 : aw ? 1 + M + 1 + 1 + (AJ.r ? 0.6 : 0) : 1 + M + (S.quotas ? 1 : 0) + 1;      // cabeçalho, itens, quotas/soma, botões
+    const inNeedH = 1.7 * fs + rowsIn * 1.75 * fs + (aw ? 0.9 : mk ? 3.1 : ct ? 1.2 : 2.4) * fs;
+    const inW = ct ? Math.min(main.w * (land ? 0.42 : 1), (13.5 + N * 5.5) * fs + 1.4 * fs, Math.max(main.w * (land ? 0.3 : 1), 30 * fs)) : mk ? Math.min(main.w * (land ? 0.42 : 1), Math.max(26, 7.5 + (AM.j.length - 1) * 3.2 + (AM.val ? AM.t.length * 3.6 + 0.6 : 0)) * fs + 1.4 * fs)
       : Math.min(main.w * (land ? 0.42 : 1), (aw && !AJ.r ? 12 : 9) * fs + N * 6.2 * fs);
     if (land) {
       L.IN = { x: main.x, y: main.y, w: inW, h: Math.min(main.h, inNeedH) };
@@ -562,10 +563,12 @@
     const { fs } = L;
     ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, H);
     const aw = S.m === "aw", mk = S.m === "mk";
-    R = mk ? computeMK() : aw ? computeAW() : compute();
+    const ct = isC(S.m);
+    R = ct ? computeCT() : mk ? computeMK() : aw ? computeAW() : compute();
     S.step = clamp(S.step, 1, NSTEPS());
     topBar(fs);
-    if (mk) { inputsMK(L.IN, fs); tableMK(L.T, fs); }
+    if (ct) { inputsCT(L.IN, fs); tableCT(L.T, fs); }
+    else if (mk) { inputsMK(L.IN, fs); tableMK(L.T, fs); }
     else if (aw) { inputsAW(L.IN, fs); tableAW(L.T, fs); }
     else { inputs(L.IN, fs); table(L.T, fs); }
     options(L.opt, fs);
@@ -573,15 +576,28 @@
 
   function topBar(fs) {
     const t = L.title;
-    let x = t.x + text("Divisão Justa", t.x, t.y + t.h / 2 + 1, fs * 1.1, C.ink, "left", FONT, 700) + 1.2 * fs;
-    const modes = [["lic", "Licitações secretas"], ["aw", "Ajuste na Partilha"], ["mk", "Marcadores"]];
-    const f = fs * 0.85, bh = t.h * 0.85;
-    modes.forEach(([m, lab]) => {
-      const ready = true;
-      const bw = tw(lab, f, FONT, 700) + 1.2 * fs;
-      if (x + bw > L.theme.x - fs) return;
-      button(x, t.y + (t.h - bh) / 2, bw, bh, lab, S.m === m, "mode", { m }, C.muted, f, ready);
-      x += bw + 0.5 * fs;
+    const bh = t.h * 0.85, by = t.y + (t.h - bh) / 2, lim = L.theme.x - 0.6 * fs;
+    // caso discreto / contínuo, e os modos desse caso (nomes curtos, letra menor ou sem o título se não couberem)
+    const modes = isC(S.m) ? CMODES : DMODES;
+    const casos = [["d", "Discreto"], ["c", "Contínuo"]];
+    const larg = (f, k) => casos.reduce((a, [, l]) => a + tw(l, f, FONT, 700) + 1.0 * fs, 0) + 0.8 * fs + modes.reduce((a, m) => a + tw(m[k], f, FONT, 700) + 1.0 * fs + 0.4 * fs, 0);
+    const tituloW = tw("Divisão Justa", fs * 1.1, FONT, 700) + 1.0 * fs;
+    let x = t.x;
+    if (t.x + tituloW + larg(fs * 0.6, 2) <= lim) x += text("Divisão Justa", t.x, t.y + t.h / 2 + 1, fs * 1.1, C.ink, "left", FONT, 700) + 1.0 * fs;
+    let f = fs * 0.85, k = 1;
+    if (x + larg(f, 1) > lim) k = 2;
+    while (x + larg(f, k) > lim && f > fs * 0.5) f *= 0.94;
+    casos.forEach(([c, lab], i) => {
+      const bw = tw(lab, f, FONT, 700) + 1.0 * fs, on = (c === "c") === isC(S.m);
+      button(x, by, bw, bh, lab, on, "caso", { v: c }, C.d, f);
+      x += bw + (i ? 0.8 * fs : 0.15 * fs);
+    });
+    line(x - 0.4 * fs, by + 0.15 * bh, x - 0.4 * fs, by + 0.85 * bh, C.line, 1.5);
+    modes.forEach(m => {
+      const bw = tw(m[k], f, FONT, 700) + 1.0 * fs;
+      if (x + bw > lim) return;
+      button(x, by, bw, bh, m[k], S.m === m[0], "mode", { m: m[0] }, C.muted, f, true);
+      x += bw + 0.4 * fs;
     });
     button(L.theme.x, L.theme.y, L.theme.w, L.theme.h, dark ? "☀" : "☾", false, "theme", {}, C.muted, fs * 1.05);
   }
@@ -1113,6 +1129,648 @@
       n.map((x, p) => `${x}: ${fmt(R.vale[p])} + sobras = ${fmt(R.fin[p])}`).join(" · ")];
   }
 
+  // =====================================================================================================
+  // ---------- CASO CONTÍNUO (2026-12-07): bolo/pizza (círculo) ou sandwich/terreno (faixa) ----------
+  // modos: cval Valor de um pedaço · cds Divisor-Selecionador · cdu Divisor Único · csu Selecionador Único · cud Último a Diminuir
+  // o item é o intervalo [0, T[ (T = 360° no bolo); as zonas são intervalos seguidos a partir de 0 (no bolo, 0° = direita,
+  // sentido direto); cada jogador dá um valor a cada zona, repartido por igual dentro dela. Os cortes são calculados:
+  // começam em c0 (bolo) ou em 0 (faixa) e avançam no sentido direto / para a direita. Um pedaço = lista de intervalos
+  // em coordenadas «u» (u = 0 em c0).
+  const isC = m => m && m[0] === "c";
+  const CPAL = ["#7b4a2e", "#f7e7b4", "#e4578a", "#f6a5c0", "#f6a13a", "#f3d54e", "#7cc26b", "#dfa064", "#c97b63", "#d6c4a3", "#9aa58a", "#c9ccd1", "#ffffff", "#bbf7d0"];
+  const CMODES = [["cval", "Valor de um pedaço", "Valor"], ["cds", "Divisor-Selecionador", "Div.-Sel."], ["cdu", "Divisor Único", "Div. Único"],
+    ["csu", "Selecionador Único", "Sel. Único"], ["cud", "Último a Diminuir", "Últ. a Dim."]];
+  const DMODES = [["lic", "Licitações secretas", "Licitações"], ["aw", "Ajuste na Partilha", "Ajuste"], ["mk", "Marcadores", "Marcadores"]];
+  const NLIM = { cval: [1, 5], cds: [2, 2], cdu: [3, 5], csu: [3, 3], cud: [3, 5] };
+  const zc = (n, s, c) => ({ n, s, c });
+  const CH = "#7b4a2e", BA = "#f7e7b4", FR = "#e4578a", MO = "#f6a5c0", LA = "#f6a13a", AN = "#f3d54e", VE = "#7cc26b", FG = "#dfa064", RO = "#c97b63", CG = "#d6c4a3", AZ = "#9aa58a", CI = "#c9ccd1", BR = "#ffffff";
+  // exemplos (os do livro MACS A...Z, Capítulo 2); v[p][k] = valor da zona k para o jogador p
+  const CEX = {
+    cval: [
+      { label: "O bolo do Jacinto", f: "bolo", z: [zc("chocolate", 180, CH), zc("baunilha", 180, BA)], j: ["Jacinto"], v: [[18, 6]], u: "€", p: [60, 240] },
+      { label: "A mousse da Angelina", f: "bolo", z: [zc("chocolate", 180, CH), zc("framboesa", 180, FR)], j: ["Angelina"], v: [[18, 6]], u: "€", p: [240, 300] },
+      { label: "As fatias do Fred (S3)", f: "bolo", z: [zc("morango", 180, MO), zc("baunilha", 180, BA)], j: ["Fred"], v: [[3, 6]], u: "€", p: [150, 220] },
+      { label: "O anfiteatro (Exame 2021)", f: "bolo", z: [zc("Este", 90, BR), zc("Oeste", 180, CI), zc("Este", 90, BR)], j: ["Receita"], v: [[40, 20, 40]], u: "%", p: [230, 290] },
+      { label: "A ilha (Exame 2018)", f: "bolo", z: [zc("norte", 180, CI), zc("sul", 180, BR)], j: ["Bruno"], v: [[90000, 180000]], u: "PRC", p: [285, 30] },
+      { label: "O centro comercial (Exame 2019)", f: "faixa", z: [zc("E1", 10, "#e5e7eb"), zc("E2", 12, CI), zc("E3", 8, "#e5e7eb")], j: ["Cristina"], v: [[660, 660, 330]], u: "€", lu: "m", p: [0, 18] },
+      { label: "O parque municipal (Exame 2020)", f: "faixa", z: [zc("Zona A", 2700, "#dcfce7"), zc("Zona B", 900, "#bbf7d0")], j: ["Paula"], v: [[9, 27]], u: "h", lu: "m", p: [0, 2800] },
+      { label: "A pizza do José (Exame 2023)", f: "bolo", z: [zc("cogumelos", 180, CG), zc("azeitonas", 180, AZ)], j: ["José", "Irmã"], v: [[28, 14], [21, 21]], u: "€", p: [45, 225] },
+    ],
+    cds: [
+      { label: "O Jacinto e o Jerónimo", f: "bolo", z: [zc("chocolate", 180, CH), zc("baunilha", 180, BA)], j: ["Jacinto", "Jerónimo"], v: [[18, 6], [12, 12]], u: "€", c0: 60, d: 0 },
+      { label: "A sandwich (Mordecai e Rigby)", f: "faixa", z: [zc("vegetariana", 16, VE), zc("frango", 16, FG)], j: ["Mordecai", "Rigby"], v: [[9, 0], [3, 6]], u: "€", lu: "cm", d: 0 },
+      { label: "Chocolate e framboesa", f: "bolo", z: [zc("chocolate", 180, CH), zc("framboesa", 180, FR)], j: ["Mordecai", "Rigby"], v: [[10, 5], [3, 12]], u: "€", c0: 0, d: 0 },
+      { label: "A pizza do José (Exame 2023)", f: "bolo", z: [zc("cogumelos", 180, CG), zc("azeitonas", 180, AZ)], j: ["Irmã", "José"], v: [[21, 21], [28, 14]], u: "€", c0: 45, d: 0 },
+      { label: "Três sabores (Tó e Fred)", f: "bolo", z: [zc("morango", 120, MO), zc("chocolate", 120, CH), zc("baunilha", 120, BA)], j: ["Tó", "Fred"], v: [[6, 0, 6], [4, 6, 2]], u: "€", c0: 0, d: 0 },
+    ],
+    cdu: [
+      { label: "A sandwich de 12 dm", f: "faixa", z: [zc("vegetariana", 6, VE), zc("frango", 6, FG)], j: ["Jyrex", "Karlix", "Lorax"], v: [[6, 6], [12, 0], [4, 8]], u: "€", lu: "dm", d: 0 },
+      { label: "Ana, Berta e Carla (impasse)", f: "bolo", z: [zc("chocolate", 120, CH), zc("baunilha", 240, BA)], j: ["Ana", "Berta", "Carla"], v: [[4, 8], [12, 0], [9, 3]], u: "€", c0: 0, d: 0 },
+      { label: "Quatro jogadores", f: "bolo", z: [zc("chocolate", 90, CH), zc("laranja", 90, LA), zc("framboesa", 90, FR), zc("baunilha", 90, BA)], j: ["Duarte", "Ema", "Filipe", "Gil"], v: [[25, 25, 25, 25], [50, 50, 0, 0], [0, 50, 50, 0], [0, 0, 100, 0]], u: "%", c0: 0, d: 0 },
+    ],
+    csu: [
+      { label: "Ângela, Boris e Carlos", f: "bolo", z: [zc("baunilha", 180, BA), zc("framboesa", 180, FR)], j: ["Ângela", "Boris", "Carlos"], v: [[9, 27], [12, 18], [24, 12]], u: "€", c0: 90, sel: 2, d1: 1 },
+      { label: "A pizza (André, Beto e Clara)", f: "bolo", z: [zc("cogumelos", 180, CG), zc("pepperoni", 180, "#e07a5f")], j: ["André", "Beto", "Clara"], v: [[6, 24], [30, 0], [12, 12]], u: "€", c0: 90, sel: 0, d1: 1 },
+      { label: "Quatro sabores (Artur, Beto e Cláudio)", f: "bolo", z: [zc("laranja", 90, LA), zc("chocolate", 90, CH), zc("framboesa", 90, FR), zc("baunilha", 90, BA)], j: ["Artur", "Beto", "Cláudio"], v: [[50, 50, 0, 0], [0, 50, 50, 0], [0, 50, 0, 50]], u: "%", c0: 90, sel: 2, d1: 0 },
+      { label: "A sandwich XXL (Joana, Karla e Lori)", f: "faixa", z: [zc("vegetariana", 6, VE), zc("rosbife", 6, RO)], j: ["Joana", "Karla", "Lori"], v: [[50, 50], [100, 0], [100 / 3, 200 / 3]], u: "%", lu: "cm", sel: 2, d1: 1 },
+    ],
+    cud: [
+      { label: "A sandwich XXL (Lori, Karla e Joana)", f: "faixa", z: [zc("vegetariana", 6, VE), zc("rosbife", 6, RO)], j: ["Lori", "Karla", "Joana"], v: [[75, 25], [100, 0], [50, 50]], u: "%", lu: "cm" },
+      { label: "Carlos, Boris e Ângela", f: "bolo", z: [zc("baunilha", 180, BA), zc("framboesa", 180, FR)], j: ["Carlos", "Boris", "Ângela"], v: [[24, 12], [12, 18], [9, 27]], u: "€", c0: 180 },
+      { label: "Cinco amigos", f: "bolo", z: [zc("chocolate", 90, CH), zc("laranja", 90, LA), zc("framboesa", 90, FR), zc("baunilha", 90, BA)], j: ["Ana", "Bruno", "Carla", "Diogo", "Eva"], v: [[40, 20, 20, 20], [10, 40, 40, 10], [25, 25, 25, 25], [70, 10, 10, 10], [5, 5, 45, 45]], u: "%", c0: 0 },
+    ],
+  };
+  const CTS = {};          // estado de cada modo contínuo
+  let CT = null;           // o do modo atual
+  function setCT(m, i) {
+    const e = CEX[m][i];
+    CTS[m] = { ex: i, f: e.f, z: e.z.map(z => ({ ...z })), j: [...e.j], v: e.v.map(r => [...r]), u: e.u || "€", lu: e.lu || "cm",
+      c0: e.c0 || 0, d: e.d || 0, sel: e.sel ?? 2, d1: e.d1 ?? 0, p: e.p ? [...e.p] : [0, e.f === "bolo" ? 90 : 1], esc: 0 };
+    if (S.m === m) CT = CTS[m];
+  }
+  const ctT = () => CT.z.reduce((a, z) => a + (z.s > 0 ? z.s : 0), 0);
+  const bolo = () => CT.f === "bolo";
+  const c0 = () => bolo() && S.m !== "cval" ? (((CT.c0 % 360) + 360) % 360) : 0;
+  const EPS = 1e-9;
+
+  // segmentos do item em coordenadas u, com a zona de cada um
+  function ctSegs() {
+    const T = ctT(), o = c0(), segs = [];
+    let a = 0;
+    CT.z.forEach((z, k) => {
+      const s0 = a; a += z.s;
+      const u0 = ((s0 - o) % T + T) % T, u1 = u0 + z.s;
+      if (u1 <= T + 1e-9) segs.push({ a: u0, b: Math.min(u1, T), k });
+      else { segs.push({ a: u0, b: T, k }); segs.push({ a: 0, b: u1 - T, k }); }
+    });
+    return segs.sort((x, y) => x.a - y.a);
+  }
+  let SEGS = [];
+  const dens = (p, k) => CT.v[p][k] / CT.z[k].s;
+  function valI(p, a, b) {
+    let s = 0;
+    for (const g of SEGS) { const lo = Math.max(a, g.a), hi = Math.min(b, g.b); if (hi > lo) s += (hi - lo) * dens(p, g.k); }
+    return s;
+  }
+  const valP = (p, P) => P.reduce((s, [a, b]) => s + valI(p, a, b), 0);
+  const norm = P => {   // junta intervalos seguidos e tira os vazios
+    const o = []; [...P].sort((x, y) => x[0] - y[0]).forEach(([a, b]) => { if (b - a < 1e-9) return; const l = o[o.length - 1]; if (l && Math.abs(l[1] - a) < 1e-9) l[1] = b; else o.push([a, b]); });
+    return o;
+  };
+  // corta o pedaço P (percorrido por ordem) no ponto em que o valor acumulado para p chega a «alvo»
+  function cutP(p, P, alvo) {
+    let acc = 0;
+    if (alvo <= EPS) return { left: [], right: norm(P), x: P.length ? P[0][0] : 0 };
+    for (let i = 0; i < P.length; i++) {
+      const [a, b] = P[i];
+      for (const g of SEGS) {
+        const lo = Math.max(a, g.a), hi = Math.min(b, g.b);
+        if (hi <= lo) continue;
+        const d = dens(p, g.k), v = (hi - lo) * d;
+        if (d > 0 && acc + v >= alvo - 1e-9) {
+          const x = Math.min(hi, lo + (alvo - acc) / d);
+          return { left: norm([...P.slice(0, i), [a, x]]), right: norm([[x, b], ...P.slice(i + 1)]), x };
+        }
+        acc += v;
+      }
+    }
+    return { left: norm(P), right: [], x: P.length ? P[P.length - 1][1] : 0 };
+  }
+  // divide P em k partes que, para p, valem o mesmo
+  function divideP(p, P, k) {
+    const parts = [], tot = valP(p, P);
+    let rest = norm(P);
+    for (let i = 0; i < k - 1; i++) { const c = cutP(p, rest, tot / k); parts.push(c.left); rest = c.right; }
+    parts.push(rest);
+    return parts;
+  }
+  const splitAt = (P, x) => ({ left: norm(P.map(([a, b]) => [a, Math.min(b, x)]).filter(([a, b]) => b > a)), right: norm(P.map(([a, b]) => [Math.max(a, x), b]).filter(([a, b]) => b > a)) });
+  const pos = u => { const T = ctT(); return ((c0() + u) % T + T) % T; };
+
+  // descrição de um pedaço: «60° de chocolate e 120° de baunilha» ou «[2; 7] (…)»
+  const fx = x => fmt(x, 2);
+  function comp(P) {
+    const m = new Map();
+    for (const [a, b] of P) for (const g of SEGS) { const lo = Math.max(a, g.a), hi = Math.min(b, g.b); if (hi > lo + 1e-9) { const n = CT.z[g.k].n; m.set(n, (m.get(n) || 0) + hi - lo); } }
+    return [...m];
+  }
+  const eJoin = a => a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " e " + a[a.length - 1];
+  function desc(P) {
+    if (!P.length) return "vazio";
+    const unit = bolo() ? "°" : " " + CT.lu;
+    const parts = comp(P).map(([n, l]) => `${fx(l)}${unit} de ${n}`);
+    if (bolo()) return eJoin(parts);
+    const iv = P.map(([a, b]) => `[${fx(a)}; ${fx(b)}]`).join(" ∪ ");
+    return `${iv} (${eJoin(parts)})`;
+  }
+  // nome curto (tabela, figura): no bolo a amplitude, na faixa o intervalo
+  const shortP = P => bolo() ? fx(P.reduce((s, [a, b]) => s + b - a, 0)) + "°" : P.map(([a, b]) => `[${fx(a)}; ${fx(b)}]`).join("∪");
+
+  // ---------- cálculos de cada modo ----------
+  function computeCT() {
+    const N = CT.j.length, T = ctT(), [n0, n1] = NLIM[S.m];
+    if (N < n0 || N > n1) return { err: `Este método é para ${n0 === n1 ? n0 : n0 + " a " + n1} jogadores.` };
+    if (!CT.z.every(z => z.s > 0)) return { err: "Há uma zona sem tamanho (só números > 0)." };
+    if (bolo() && Math.abs(T - 360) > 1e-6) return { err: `No bolo, as zonas têm de somar 360° (somam ${fmt(T)}°).` };
+    if (!CT.v.every(r => r.length === CT.z.length && r.every(x => x >= 0 && isFinite(x)))) return { err: "Há um valor por preencher ou inválido (só números ≥ 0)." };
+    SEGS = ctSegs();
+    const tot = CT.v.map(r => r.reduce((a, x) => a + x, 0));
+    const zero = tot.findIndex(t => !(t > 0));
+    if (zero >= 0) return { err: `Para ${CT.j[zero]}, o item não vale nada: dá valor a pelo menos uma zona.` };
+    const R = { N, T, tot, pj: tot.map(t => t / N) }, full = [[0, T]];
+    const vals = Ps => CT.j.map((_, p) => Ps.map(P => valP(p, P)));
+    if (S.m === "cval") {
+      let [a, b] = CT.p;
+      if (!isFinite(a) || !isFinite(b)) return { err: "Indica onde começa e onde acaba o pedaço." };
+      if (bolo()) { a = ((a % 360) + 360) % 360; b = ((b % 360) + 360) % 360; const len = ((b - a) % 360 + 360) % 360 || 360; R.peca = a + len <= 360 ? [[a, a + len]] : [[a, 360], [0, a + len - 360]]; }
+      else { if (a > b) [a, b] = [b, a]; a = clamp(a, 0, T); b = clamp(b, 0, T); if (b - a < 1e-9) return { err: "O pedaço tem de ter comprimento." }; R.peca = [[a, b]]; }
+      R.peca = norm(R.peca);
+      R.vp = CT.j.map((_, p) => valP(p, R.peca));
+      return R;
+    }
+    if (S.m === "cds") {
+      const D = clamp(CT.d, 0, 1), Sx = 1 - D;
+      R.D = D; R.S = Sx; R.P = divideP(D, full, 2); R.val = vals(R.P);
+      const [a, b] = R.val[Sx]; R.tieS = Math.abs(a - b) < 1e-9;
+      R.esc = b > a + 1e-9 ? 1 : 0;            // empate: fica com a primeira
+      R.own = []; R.own[Sx] = R.P[R.esc]; R.own[D] = R.P[1 - R.esc];
+      R.fin = CT.j.map((_, p) => valP(p, R.own[p]));
+      return R;
+    }
+    if (S.m === "cdu") {
+      const D = clamp(CT.d, 0, N - 1);
+      Object.assign(R, duSolve(CT.j.map((_, p) => p), full, D, 0));
+      if (R.asg.length) { R.escI = ((CT.esc % R.asg.length) + R.asg.length) % R.asg.length; }
+      R.fin = CT.j.map((_, p) => valP(p, R.own[p]));
+      return R;
+    }
+    if (S.m === "csu") {
+      const sel = clamp(CT.sel, 0, 2), d1 = CT.d1 === sel ? [0, 1, 2].find(p => p !== sel) : clamp(CT.d1, 0, 2), d2 = [0, 1, 2].find(p => p !== sel && p !== d1);
+      Object.assign(R, { sel, d1, d2 });
+      R.P = divideP(d1, full, 2); R.val = vals(R.P);
+      const [a, b] = R.val[d2]; R.tie2 = Math.abs(a - b) < 1e-9; R.esc = b > a + 1e-9 ? 1 : 0;
+      R.part = []; R.part[d2] = R.P[R.esc]; R.part[d1] = R.P[1 - R.esc];
+      R.sub = []; R.sub[d1] = divideP(d1, R.part[d1], 3); R.sub[d2] = divideP(d2, R.part[d2], 3);
+      R.subVal = [d1, d2].map(d => R.sub[d].map(P => CT.j.map((_, p) => valP(p, P))));
+      R.pick = [d1, d2].map((d, k) => { const vs = R.subVal[k].map(v => v[sel]); let bi = 0; vs.forEach((x, i) => { if (x > vs[bi] + 1e-9) bi = i; }); return { d, i: bi, iguais: vs.filter(x => Math.abs(x - vs[bi]) < 1e-9).length > 1 }; });
+      R.own = [];
+      R.own[sel] = norm([R.sub[d1][R.pick[0].i], R.sub[d2][R.pick[1].i]].flat());
+      R.own[d1] = norm(R.sub[d1].filter((_, i) => i !== R.pick[0].i).flat());
+      R.own[d2] = norm(R.sub[d2].filter((_, i) => i !== R.pick[1].i).flat());
+      const ini = (p, other) => { const c = (CT.j[p] || "?").charAt(0).toUpperCase(), o = (CT.j[other] || "?").charAt(0).toUpperCase(); return c === o ? (p < other ? "X" : "Y") : c; };
+      R.lab = []; R.lab[d1] = ini(d1, d2); R.lab[d2] = ini(d2, d1);
+      R.fin = CT.j.map((_, p) => valP(p, R.own[p]));
+      return R;
+    }
+    if (S.m === "cud") {
+      let rest = full, inGame = CT.j.map((_, p) => p), start = 0;
+      R.rounds = []; R.own = [];
+      while (inGame.length > 2) {
+        const jog = [...inGame.slice(start), ...inGame.slice(0, start)];
+        const cut = jog[0];
+        let c = cutP(cut, rest, R.pj[cut]), Rp = c.left, x = c.x, cur = cut;
+        const acts = [{ p: cut, a: "corta", v: R.pj[cut], P: Rp }];
+        for (const q of jog.slice(1)) {
+          const vq = valP(q, Rp);
+          if (vq > R.pj[q] + 1e-9) { c = cutP(q, Rp, R.pj[q]); Rp = c.left; x = c.x; cur = q; acts.push({ p: q, a: "diminui", v: vq, P: Rp }); }
+          else acts.push({ p: q, a: "passa", v: vq });
+        }
+        R.own[cur] = Rp;
+        rest = splitAt(rest, x).right;
+        const k = inGame.indexOf(cur); inGame.splice(k, 1); start = k % inGame.length;
+        R.rounds.push({ jog, acts, rec: cur, P: Rp, next: inGame[start] });
+      }
+      const [dv, ch] = [...inGame.slice(start), ...inGame.slice(0, start)];
+      const P = divideP(dv, rest, 2), vs = P.map(Q => valP(ch, Q)), e = vs[1] > vs[0] + 1e-9 ? 1 : 0;
+      R.last = { dv, ch, rest, P, vs, e, tie: Math.abs(vs[0] - vs[1]) < 1e-9, vd: P.map(Q => valP(dv, Q)) };
+      R.own[ch] = P[e]; R.own[dv] = P[1 - e];
+      R.fin = CT.j.map((_, p) => valP(p, R.own[p]));
+      return R;
+    }
+    return R;
+  }
+  // Divisor Único (com impasses, como no Tannenbaum): players = jogadores (índices), P = item, D = divisor
+  function perms(arr, k) { if (k === 0) return [[]]; const o = []; arr.forEach((x, i) => perms([...arr.slice(0, i), ...arr.slice(i + 1)], k - 1).forEach(r => o.push([x, ...r]))); return o; }
+  function duSolve(players, P, D, depth) {
+    const k = players.length, out = { D, players, own: [] };
+    if (k === 2) {   // Divisor-Selecionador
+      const Sx = players.find(p => p !== D), parts = divideP(D, P, 2), vs = parts.map(Q => valP(Sx, Q)), e = vs[1] > vs[0] + 1e-9 ? 1 : 0;
+      out.ds = { S: Sx, parts, vs, e }; out.own[Sx] = parts[e]; out.own[D] = parts[1 - e];
+      return out;
+    }
+    const parts = divideP(D, P, k), sel = players.filter(p => p !== D);
+    const tot = players.map(p => valP(p, P));
+    out.parts = parts;
+    out.val = CT.j.map((_, p) => parts.map(Q => valP(p, Q)));
+    out.decl = []; sel.forEach(p => { out.decl[p] = parts.map((_, i) => i).filter(i => out.val[p][i] >= tot[players.indexOf(p)] / k - 1e-9); });
+    const idx = parts.map((_, i) => i);
+    out.asg = perms(idx, sel.length).filter(pr => pr.every((i, s) => out.decl[sel[s]].includes(i)));
+    if (out.asg.length) {
+      const pr = out.asg[depth === 0 ? ((((CT.esc || 0) % out.asg.length) + out.asg.length) % out.asg.length) : 0];
+      sel.forEach((p, s) => { out.own[p] = parts[pr[s]]; });
+      out.dPart = idx.find(i => !pr.includes(i)); out.own[D] = parts[out.dPart];
+      return out;
+    }
+    // impasse: um grupo X de selecionadores que, juntos, aceitam menos partes do que são
+    const subsets = [];
+    for (let m = 1; m < 1 << sel.length; m++) subsets.push(sel.filter((_, i) => m >> i & 1));
+    subsets.sort((a, b) => a.length - b.length);
+    for (const X of subsets) {
+      const Y = [...new Set(X.flatMap(p => out.decl[p]))];
+      if (Y.length >= X.length) continue;
+      const O = sel.filter(p => !X.includes(p)), livres = idx.filter(i => !Y.includes(i));
+      const ok = perms(livres, O.length).find(pr => pr.every((i, s) => out.decl[O[s]].includes(i)) && livres.some(i => !pr.includes(i)));
+      if (!ok) continue;
+      O.forEach((p, s) => { out.own[p] = parts[ok[s]]; });
+      out.dPart = livres.find(i => !ok.includes(i)); out.own[D] = parts[out.dPart];
+      const resto = idx.filter(i => i !== out.dPart && !ok.includes(i));
+      out.imp = { X, Y, O, oPart: ok, resto, P2: norm(resto.flatMap(i => parts[i])) };
+      out.sub = duSolve(X, out.imp.P2, X[0], depth + 1);
+      X.forEach(p => { out.own[p] = out.sub.own[p]; });
+      return out;
+    }
+    return out;   // não acontece
+  }
+
+  // passos e nomes
+  function ctSteps() {
+    const N = CT.j.length;
+    if (!R || R.err) return 1;
+    switch (S.m) {
+      case "cval": return N >= 2 ? 4 : 3;
+      case "cds": return 4;
+      case "cdu": return R.imp ? 6 : 5;
+      case "csu": return 6;
+      case "cud": return N + 1;
+    }
+    return 1;
+  }
+  function ctStepName(k) {
+    const N = CT.j.length;
+    switch (S.m) {
+      case "cval": return ["", "Sistema de valores", "Valor por " + (bolo() ? "grau" : "unidade de comprimento"), "O valor do pedaço", "É parte justa?"][k];
+      case "cds": return ["", "Sistema de valores", "Divisão", "Escolha", "Resultado"][k];
+      case "cdu": return R && R.imp ? ["", "Sistema de valores", "Divisão", "Declarações", "Impasse", "Juntar e voltar a dividir", "Resultado"][k] : ["", "Sistema de valores", "Divisão", "Declarações", "Distribuição", "Resultado"][k];
+      case "csu": return ["", "Sistema de valores", "1.ª divisão: o corte", "1.ª divisão: a escolha", "2.ª divisão", "Seleção", "Resultado"][k];
+      case "cud": return k === 1 ? "Sistema de valores" : k <= N - 1 ? `${k - 1}.ª volta` : k === N ? "Os dois últimos" : "Resultado";
+    }
+    return "";
+  }
+
+  // ---------- caixas (à esquerda) ----------
+  function buildInputsCT() {
+    IN.zn = []; IN.zs = []; IN.v = []; IN.p = [];
+    const num = (val, set, lab) => mkInput("num", isFinite(val) ? fmtIn(val) : "", el => { const y = parseNum(el.value); set(y); el.classList.toggle("bad", !(y >= 0)); changed(); }, lab, "decimal");
+    CT.j.forEach((n, p) => IN.j.push(mkInput("nome", n, el => { CT.j[p] = el.value.trim() || "J" + (p + 1); changed(); }, `Nome do jogador ${p + 1}`)));
+    CT.z.forEach((z, k) => {
+      IN.zn.push(mkInput("nome item", z.n, el => { CT.z[k].n = el.value.trim() || "zona " + (k + 1); changed(); }, `Nome da zona ${k + 1}`));
+      IN.zs.push(num(z.s, y => CT.z[k].s = y, `Tamanho da zona ${k + 1}`));
+      IN.v.push(CT.j.map((_, p) => num(CT.v[p][k], y => CT.v[p][k] = y, `Valor da zona ${z.n} para ${CT.j[p]}`)));
+    });
+    IN.u = mkInput("nome unidade", CT.u, el => { CT.u = el.value.trim(); changed(false); }, "Unidade dos valores");
+    if (!bolo()) IN.lu = mkInput("nome unidade", CT.lu, el => { CT.lu = el.value.trim() || "cm"; changed(false); }, "Unidade de comprimento");
+    if (S.m === "cval") IN.p = [0, 1].map(i => mkInput("num", fmtIn(CT.p[i]), el => { const y = parseNum(el.value); CT.p[i] = y; el.classList.toggle("bad", !isFinite(y)); changed(); }, i ? "Fim do pedaço" : "Início do pedaço", "decimal"));
+    else if (bolo()) IN.c0 = mkInput("num", fmtIn(CT.c0), el => { const y = parseNum(el.value); if (isFinite(y)) CT.c0 = y; el.classList.toggle("bad", !isFinite(y)); changed(); }, "Ângulo onde começam os cortes", "decimal");
+  }
+  function inputsCT(b, fs) {
+    const c = panel(b, fs, "O item e o sistema de valores de cada um");
+    const N = CT.j.length, Z = CT.z.length;
+    const rh = 1.75 * fs, ih = 1.4 * fs, px = fs * 0.85, f = fs * 0.75, bh = 1.3 * fs;
+    const btns = (list, yy, x0) => { let xx = x0; list.forEach(([k, lab, ok, extra]) => { const bw = tw(lab, f, FONT, 700) + 1 * fs; button(xx, yy + 0.05 * fs, bw, bh, lab, !!(extra && extra.on), k, extra || {}, C.muted, f, ok); xx += bw + 0.4 * fs; }); return xx; };
+    let y = c.y + 0.1 * fs;
+    // forma e unidades
+    let x = btns([["ctforma", "◯ Bolo", true, { v: "bolo", on: bolo() }], ["ctforma", "▭ Faixa", true, { v: "faixa", on: !bolo() }]], y, c.x) + 0.4 * fs;
+    x += text("Valores em", x, y + ih / 2, f, C.muted) + 0.3 * fs;
+    place(IN.u, { x, y: y + 0.05 * fs, w: 3.6 * fs, h: ih * 0.95 }, f); x += 3.9 * fs;
+    if (!bolo()) { x += text("comprimento em", x, y + ih / 2, f, C.muted) + 0.3 * fs; place(IN.lu, { x, y: y + 0.05 * fs, w: 3 * fs, h: ih * 0.95 }, f); }
+    y += rh;
+    // cabeçalho: zona | tamanho | jogadores
+    const swW = 1.1 * fs, nameW = Math.min(7.5 * fs, c.w * 0.3), sizeW = 3.6 * fs;
+    const vx = c.x + swW + nameW + sizeW + 0.6 * fs, cw = Math.min(5.5 * fs, (c.x + c.w - vx) / N);
+    textFit(bolo() ? "graus" : CT.lu, c.x + swW + nameW + 0.2 * fs + sizeW / 2, y + ih / 2, f, sizeW, C.muted, "center", FONT, 700);
+    CT.j.forEach((_, p) => { place(IN.j[p], { x: vx + p * cw + 0.1 * fs, y, w: cw - 0.2 * fs, h: ih }, px); IN.j[p].style.color = C.L[p]; });
+    y += rh;
+    CT.z.forEach((z, k) => {
+      rrect(c.x, y + (ih - swW * 0.9) / 2, swW * 0.9, swW * 0.9, 4, z.c, C.muted, 1.5);
+      hits.push({ kind: "ctcol", k, rect: { x: c.x, y, w: swW, h: ih } });
+      place(IN.zn[k], { x: c.x + swW, y, w: nameW - 0.2 * fs, h: ih }, px);
+      place(IN.zs[k], { x: c.x + swW + nameW, y, w: sizeW, h: ih }, px);
+      CT.j.forEach((_, p) => place(IN.v[k][p], { x: vx + p * cw + 0.1 * fs, y, w: cw - 0.2 * fs, h: ih }, px));
+      y += rh;
+    });
+    // totais
+    const T = ctT();
+    text("Total", c.x + swW, y + ih / 2, px, C.ink, "left", FONT, 700);
+    const okT = !bolo() || Math.abs(T - 360) < 1e-6;
+    textFit(fmt(T) + (bolo() ? (okT ? "° ✔" : "° ✘") : ""), c.x + swW + nameW + sizeW / 2, y + ih / 2, px, sizeW + 0.5 * fs, okT ? C.ink : C.bad, "center", MONO, 600);
+    CT.j.forEach((_, p) => textFit(fmt(CT.v[p].reduce((a, v) => a + (isFinite(v) ? v : 0), 0)), vx + p * cw + cw / 2, y + ih / 2, px, cw - 0.2 * fs, C.L[p], "center", MONO, 600));
+    y += rh;
+    // linha do modo: o pedaço / o divisor / o selecionador / a ordem
+    x = c.x;
+    const nm = p => CT.j[p] || "?";
+    if (S.m === "cval") {
+      x += text("Pedaço: de", x, y + ih / 2, f, C.muted) + 0.3 * fs;
+      place(IN.p[0], { x, y, w: 3.6 * fs, h: ih }, px); x += 3.9 * fs;
+      x += text("até", x, y + ih / 2, f, C.muted) + 0.3 * fs;
+      place(IN.p[1], { x, y, w: 3.6 * fs, h: ih }, px); x += 3.9 * fs;
+      text(bolo() ? "graus (sentido direto)" : CT.lu, x, y + ih / 2, f, C.muted);
+    } else {
+      const list = [];
+      if (S.m === "cds" || S.m === "cdu") list.push(["ctd", `Divisor: ${nm(CT.d)} ▸`, true]);
+      if (S.m === "csu") list.push(["ctsel", `Selecionador: ${nm(CT.sel)} ▸`, true], ["ctd1", `Corta primeiro: ${nm(R && !R.err ? R.d1 : CT.d1)} ▸`, true]);
+      if (S.m === "cud") list.push(["ctshuf", "🎲 Sortear ordem", true]);
+      x = btns(list, y, x) + 0.2 * fs;
+      if (bolo()) {
+        x += text("cortes a partir de", x, y + ih / 2, f, C.muted) + 0.3 * fs;
+        place(IN.c0, { x, y, w: 3.2 * fs, h: ih }, px); x += 3.4 * fs;
+        text("°", x, y + ih / 2, f, C.muted);
+      }
+    }
+    y += rh;
+    const [n0, n1] = NLIM[S.m];
+    const list2 = [["ctaddZ", "+ zona", Z < 6], ["ctdelZ", "− zona", Z > 1], ["ctaddJ", "+ jogador", N < n1], ["ctdelJ", "− jogador", N > n0]];
+    if (S.m === "cdu" && R && !R.err && R.asg && R.asg.length > 1 && !S.all && S.step === 4) list2.push(["ctesc", `Outra distribuição (${R.escI + 1}/${R.asg.length})`, true]);
+    btns(list2, y, c.x);
+  }
+
+  // ---------- o item desenhado (bolo ou faixa) ----------
+  const lum = hex => { const n = parseInt(hex.slice(1), 16); return (0.299 * (n >> 16 & 255) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255)) / 255; };
+  // vista: [{ P, lab, own (jogador) | null, hl (contorno laranja), dash }]
+  function drawItem(b, fs, vista, titulo) {
+    const c = panel(b, fs, titulo);
+    if (!R || R.err) return;
+    if (bolo()) {
+      const lw = vista.length ? 1.6 * fs : 0.4 * fs;
+      const rad = Math.max(10, Math.min(c.w, c.h) / 2 - lw - 0.3 * fs), cx = c.x + c.w / 2, cy = c.y + c.h / 2;
+      const off = vista.length > 1 ? 0.35 * fs : 0;
+      const arcPath = (ox, oy, r, a0, a1) => { ctx.beginPath(); ctx.moveTo(ox, oy); ctx.arc(ox, oy, r, -a0 * Math.PI / 180, -a1 * Math.PI / 180, true); ctx.closePath(); };
+      // zonas
+      let a = 0;
+      CT.z.forEach(z => { arcPath(cx, cy, rad, a, a + z.s); ctx.fillStyle = z.c; ctx.fill(); a += z.s; });
+      ctx.lineWidth = 1.5; ctx.strokeStyle = C.line; ctx.beginPath(); ctx.arc(cx, cy, rad, 0, 2 * Math.PI); ctx.stroke();
+      // pedaços (afastados do centro, cada intervalo pela sua bissetriz)
+      vista.forEach(v => v.P.forEach(([u0, u1]) => {
+        const a0 = pos(u0) + 0, span = u1 - u0, mid = (a0 + span / 2) * Math.PI / 180;
+        const ox = cx + off * Math.cos(mid), oy = cy - off * Math.sin(mid);
+        if (v.own != null) { ctx.globalAlpha = 0.32; arcPath(ox, oy, rad, a0, a0 + span); ctx.fillStyle = C.L[v.own]; ctx.fill(); ctx.globalAlpha = 1; }
+        arcPath(ox, oy, rad, a0, a0 + span);
+        ctx.lineWidth = v.hl ? 4 : v.own != null ? 3 : 2; ctx.strokeStyle = v.hl ? C.d : v.own != null ? C.L[v.own] : C.axis;
+        ctx.setLineDash(v.dash ? [6, 5] : []); ctx.stroke(); ctx.setLineDash([]);
+      }));
+      // nomes das zonas
+      a = 0;
+      CT.z.forEach(z => {
+        const m = (a + z.s / 2) * Math.PI / 180; a += z.s;
+        if (z.s < 25 || rad < 3 * fs) return;
+        textFit(z.n, cx + 0.62 * rad * Math.cos(m), cy - 0.62 * rad * Math.sin(m), 0.72 * fs, rad * 0.75, lum(z.c) < 0.5 ? "#ffffff" : "#17202b", "center", FONT, 700);
+      });
+      // rótulos dos pedaços (no maior intervalo de cada um)
+      vista.forEach(v => {
+        if (!v.lab || !v.P.length) return;
+        const [u0, u1] = v.P.reduce((m, iv) => iv[1] - iv[0] > m[1] - m[0] ? iv : m);
+        const mid = (pos(u0) + (u1 - u0) / 2) * Math.PI / 180, r2 = rad + off + 0.75 * fs;
+        text(v.lab, cx + r2 * Math.cos(mid), cy - r2 * Math.sin(mid), 0.8 * fs, v.hl ? C.d : v.own != null ? C.L[v.own] : C.ink, "center", FONT, 700);
+      });
+      // marca do ângulo 0 (onde as zonas começam)
+      line(cx + rad, cy, cx + rad + 0.5 * fs, cy, C.faint, 1.5);
+      text("0°", cx + rad + 0.6 * fs, cy, 0.62 * fs, C.faint);
+      return;
+    }
+    // faixa
+    const T = ctT(), x0 = c.x + 0.4 * fs, w = c.w - 0.8 * fs, X = u => x0 + u / T * w;
+    const hBar = Math.min(3.2 * fs, c.h - 3.4 * fs), yb = c.y + Math.max(0.2 * fs, (c.h - hBar - 3.2 * fs) / 2);
+    let a = 0;
+    CT.z.forEach(z => { ctx.fillStyle = z.c; ctx.fillRect(X(a), yb, X(a + z.s) - X(a), hBar); a += z.s; });
+    rrect(X(0), yb, w, hBar, 4, null, C.line, 1.5);
+    a = 0;
+    CT.z.forEach(z => { const xm = (X(a) + X(a + z.s)) / 2, ww = X(a + z.s) - X(a); a += z.s; if (ww > 2.5 * fs) textFit(z.n, xm, yb + hBar * 0.28, 0.7 * fs, ww - 0.4 * fs, lum(z.c) < 0.5 ? "#ffffff" : "#17202b", "center", FONT, 700); });
+    const g = 0.18 * fs;
+    vista.forEach(v => v.P.forEach(([u0, u1]) => {
+      const xa = X(u0) + (u0 > 1e-9 ? g : 0), xb = X(u1) - (u1 < T - 1e-9 ? g : 0);
+      if (v.own != null) { ctx.globalAlpha = 0.32; ctx.fillStyle = C.L[v.own]; ctx.fillRect(xa, yb, xb - xa, hBar); ctx.globalAlpha = 1; }
+      rrect(xa, yb, Math.max(1, xb - xa), hBar, 4, null, v.hl ? C.d : v.own != null ? C.L[v.own] : C.axis, v.hl ? 4 : v.own != null ? 3 : 2, v.dash ? [6, 5] : null);
+    }));
+    // régua
+    const yr = yb + hBar + 0.45 * fs;
+    line(X(0), yr, X(T), yr, C.axis, 1.5);
+    const raw = T / 12, mag = 10 ** Math.floor(Math.log10(raw)), st = [1, 2, 2.5, 5, 10].map(k => k * mag).find(s => s >= raw) || raw;
+    for (let t = 0; t <= T + 1e-9; t += st) { line(X(t), yr - 0.2 * fs, X(t), yr + 0.2 * fs, C.axis, 1.5); text(fmt(t), X(t), yr + 0.65 * fs, 0.62 * fs, C.muted, "center", MONO); }
+    text(CT.lu, X(T), yr + 1.35 * fs, 0.62 * fs, C.faint, "right");
+    vista.forEach(v => {
+      if (!v.lab || !v.P.length) return;
+      const [u0, u1] = v.P.reduce((m, iv) => iv[1] - iv[0] > m[1] - m[0] ? iv : m);
+      textFit(v.lab, (X(u0) + X(u1)) / 2, yb + hBar * 0.68, 0.8 * fs, Math.max(1.2 * fs, X(u1) - X(u0) - 0.2 * fs), v.hl ? C.d : v.own != null ? C.L[v.own] : C.ink, "center", FONT, 700);
+    });
+  }
+
+  // ---------- tabela e explicação ----------
+  function tableCT(b, fs) {
+    const N = CT.j.length, step = S.all ? NSTEPS() : S.step, fin = step >= NSTEPS();
+    const figH = Math.min(b.h * 0.42, (bolo() ? 15 : 8.5) * fs);
+    const vista = R && !R.err ? ctVista(step) : [];
+    drawItem({ x: b.x, y: b.y, w: b.w, h: figH }, fs, vista, bolo() ? "O item (bolo)" : "O item (faixa)");
+    const tb = { x: b.x, y: b.y + figH + 0.5 * fs, w: b.w, h: b.h - figH - 0.5 * fs };
+    const o = { title: `Cálculos (${CT.u || "valores"}) · passo ${S.all ? "—" : S.step} de ${NSTEPS()}: ${S.all ? "tudo" : stepName(S.step)}`,
+      players: CT.j, step, stepName: stepName(step), rows: [], expl: [] };
+    if (R.err) { o.err = R.err; return renderTable(tb, fs, o); }
+    const rows = o.rows, C1 = (t, col, extra = {}) => ({ t, col, ...extra });
+    // passo 1 (todos os modos): o sistema de valores
+    const un = bolo() ? "°" : " " + CT.lu;
+    CT.z.forEach((z, k) => rows.push({ st: 1, badge: k === 0 ? 1 : null, lab: `${z.n} (${fmt(z.s)}${un})`, cells: CT.v.map(r => C1(fmt(r[k]), C.ink)) }));
+    if (S.m === "cval") {
+      rows.push({ st: 1, lab: "Total", bold: true, cells: R.tot.map(x => C1(fmt(x), C.ink)) });
+      rows.push({ st: 2, badge: 2, lab: "Valor por " + (bolo() ? "grau" : CT.lu),
+        cells: CT.j.map((_, p) => C1(CT.z.map((z, k) => fmt(dens(p, k), 4)).join(" | "), C.ink)) });
+      rows.push({ st: 3, badge: 3, lab: "Pedaço " + shortP(R.peca), cells: R.vp.map((x, p) => C1(fmt(x), C.L[p], { bold: true })) });
+      if (N >= 2) rows.push({ st: 4, badge: 4, lab: "Parte justa (1/" + N + ")", cells: R.pj.map((x, p) => { const ok = R.vp[p] >= x - 1e-9; return C1(fmt(x) + (ok ? " ✔" : " ✘"), ok ? C.ok : C.bad); }) });
+    } else {
+      rows.push({ st: 1, lab: "Total", cells: R.tot.map(x => C1(fmt(x), C.ink)) });
+      rows.push({ st: 1, lab: `Parte justa (1/${N})`, bold: true, cells: R.pj.map(x => C1(fmt(x), C.ink)) });
+    }
+    if (S.m === "cds") {
+      R.P.forEach((P, i) => rows.push({ st: 2, badge: i === 0 ? 2 : null, lab: `P${i + 1}: ${shortP(P)}`, cells: CT.j.map((_, p) => {
+        if (p === R.D) return C1(fmt(R.val[p][i]), C.L[p]);
+        if (step < 3) return C1("", C.ink);
+        const e = R.esc === i; return C1(fmt(R.val[p][i]) + (e ? " ✔" : ""), e ? C.L[p] : C.ink, { box: e ? "max" : null, bold: e });
+      }) }));
+    }
+    if (S.m === "cdu") {
+      const T0 = R;   // nível de cima
+      T0.parts.forEach((P, i) => rows.push({ st: 2, badge: i === 0 ? 2 : null, lab: `P${i + 1}: ${shortP(P)}`, cells: CT.j.map((_, p) => {
+        if (p === T0.D) return C1(fmt(T0.val[p][i]), C.L[p]);
+        if (step < 3) return C1("", C.ink);
+        const dec = T0.decl[p].includes(i);
+        return C1(fmt(T0.val[p][i]) + (dec ? " ✓" : ""), dec ? C.ink : C.faint, { box: dec ? "max" : null, bold: dec });
+      }) }));
+      rows.push({ st: 3, badge: 3, lab: "Declara", cells: CT.j.map((_, p) => C1(p === T0.D ? "(divisor)" : "{" + T0.decl[p].map(i => "P" + (i + 1)).join(", ") + "}", C.ink)) });
+      if (T0.asg.length) rows.push({ st: 4, badge: 4, lab: "Fica com", cells: CT.j.map((_, p) => C1("P" + (T0.parts.indexOf(T0.own[p]) + 1), C.L[p], { bold: true })) });
+      else {
+        const im = T0.imp;
+        rows.push({ st: 4, badge: 4, lab: "Impasse", cells: CT.j.map((_, p) => p === T0.D ? C1("P" + (T0.dPart + 1), C.L[p], { box: "max", bold: true })
+          : im.O.includes(p) ? C1("P" + (T0.parts.indexOf(T0.own[p]) + 1), C.L[p], { bold: true }) : C1("grupo", C.d, { box: "tie" })) });
+        rows.push({ st: 5, badge: 5, lab: "Junta-se " + im.resto.map(i => "P" + (i + 1)).join(" + "), cells: CT.j.map((_, p) => im.X.includes(p) ? C1(fmt(valP(p, T0.own[p])), C.L[p], { box: "max", bold: true }) : C1("—", C.future)) });
+      }
+    }
+    if (S.m === "csu") {
+      R.P.forEach((P, i) => rows.push({ st: 2, badge: i === 0 ? 2 : null, lab: `P${i + 1}: ${shortP(P)}`, cells: CT.j.map((_, p) => {
+        if (p === R.d1) return C1(fmt(R.val[p][i]), C.L[p]);
+        if (p === R.d2 && step >= 3) { const e = R.esc === i; return C1(fmt(R.val[p][i]) + (e ? " ✔" : ""), e ? C.L[p] : C.ink, { box: e ? "max" : null, bold: e }); }
+        return C1("", C.ink);
+      }) }));
+      [R.d1, R.d2].forEach((d, kk) => R.sub[d].forEach((P, i) => rows.push({ st: 4, badge: kk === 0 && i === 0 ? 4 : null, lab: `${R.lab[d]}${i + 1}: ${shortP(P)}`, cells: CT.j.map((_, p) => {
+        if (p === d) return C1(fmt(R.subVal[kk][i][p]), C.L[p]);
+        if (p === R.sel && step >= 5) { const e = R.pick[kk].i === i; return C1(fmt(R.subVal[kk][i][p]) + (e ? " ✔" : ""), e ? C.L[p] : C.ink, { box: e ? "max" : null, bold: e }); }
+        return C1("", C.ink);
+      }) })));
+    }
+    if (S.m === "cud") {
+      R.rounds.forEach((r, k) => rows.push({ st: 2 + k, badge: 2 + k, lab: `${k + 1}.ª volta`, cells: CT.j.map((_, p) => {
+        const a = r.acts.find(x => x.p === p);
+        if (!a) return C1("—", C.future);
+        const t = a.a === "corta" ? "corta ✂" : a.a === "diminui" ? fmt(a.v) + " ↓" : fmt(a.v) + " →";
+        const rec = r.rec === p;
+        return C1(rec ? t + " ✔" : t, rec ? C.L[p] : a.a === "diminui" ? C.ink : C.muted, { box: rec ? "max" : null, bold: rec });
+      }) }));
+      const l = R.last;
+      rows.push({ st: N, badge: N, lab: "Divide e escolhe", cells: CT.j.map((_, p) => p === l.dv ? C1("divide", C.L[p]) : p === l.ch ? C1(fmt(l.vs[0]) + " | " + fmt(l.vs[1]), C.L[p], { bold: true }) : C1("—", C.future)) });
+    }
+    if (S.m !== "cval") {
+      const stF = NSTEPS();
+      rows.push({ st: stF, badge: "✔", lab: "Fica com", cells: CT.j.map((_, p) => C1(shortP(R.own[p]), C.L[p])) });
+      rows.push({ st: stF, lab: "Vale para si", bold: true, cells: R.fin.map((x, p) => { const ok = x >= R.pj[p] - 1e-9; return C1(fmt(x) + (ok ? " ✔" : " ✘"), ok ? C.ok : C.bad); }) });
+    }
+    o.expl = explainCT(step);
+    renderTable(tb, fs, o);
+  }
+  // o que se desenha no item em cada passo
+  function ctVista(step) {
+    const N = CT.j.length, fin = step >= NSTEPS();
+    if (S.m === "cval") return step >= 3 ? [{ P: R.peca, lab: "P", hl: true }] : [];
+    if (fin) return CT.j.map((n, p) => ({ P: R.own[p], lab: n, own: p }));
+    if (S.m === "cds") {
+      if (step < 2) return [];
+      return R.P.map((P, i) => ({ P, lab: "P" + (i + 1), own: step >= 3 ? (i === R.esc ? R.S : R.D) : null }));
+    }
+    if (S.m === "cdu") {
+      if (step < 2) return [];
+      if (step <= 3) return R.parts.map((P, i) => ({ P, lab: "P" + (i + 1) }));
+      if (!R.imp) return R.parts.map((P, i) => { const p = CT.j.findIndex((_, q) => R.own[q] === P); return { P, lab: "P" + (i + 1), own: p >= 0 ? p : null }; });
+      if (step === 4) return R.parts.map((P, i) => { const p = R.imp.resto.includes(i) ? null : CT.j.findIndex((_, q) => R.own[q] === P); return { P, lab: "P" + (i + 1), own: p != null && p >= 0 ? p : null, dash: R.imp.resto.includes(i) }; });
+      return CT.j.map((n, p) => ({ P: R.own[p], lab: n, own: p }));
+    }
+    if (S.m === "csu") {
+      if (step < 2) return [];
+      if (step === 2) return R.P.map((P, i) => ({ P, lab: "P" + (i + 1) }));
+      if (step === 3) return [R.d1, R.d2].map(d => ({ P: R.part[d], lab: CT.j[d], own: d }));
+      return [R.d1, R.d2].flatMap((d, kk) => R.sub[d].map((P, i) => ({ P, lab: R.lab[d] + (i + 1), own: step >= 5 && R.pick[kk].i === i ? R.sel : d, hl: step >= 5 && R.pick[kk].i === i })));
+    }
+    if (S.m === "cud") {
+      if (step < 2) return [];
+      const v = [];
+      R.rounds.forEach((r, k) => { if (2 + k < step) v.push({ P: r.P, lab: CT.j[r.rec], own: r.rec }); });
+      if (step <= N - 1) { const r = R.rounds[step - 2]; v.push({ P: r.P, lab: "R", own: r.rec, hl: true }); }
+      else if (step === N) R.last.P.forEach((P, i) => v.push({ P, lab: "S" + (i + 1), hl: i === R.last.e }));
+      return v;
+    }
+    return [];
+  }
+  function explainCT(step) {
+    const n = CT.j, N = n.length, u = CT.u ? " " + CT.u : "", un = bolo() ? "°" : " " + CT.lu, unit = bolo() ? "grau" : CT.lu;
+    // valor de um pedaço com as contas: «60/180 × 6 + 120/180 × 18 = 14»
+    const conta = (p, P) => {
+      const t = [];
+      for (const g of SEGS) { let l = 0; for (const [a, b] of P) { const lo = Math.max(a, g.a), hi = Math.min(b, g.b); if (hi > lo) l += hi - lo; } if (l > 1e-9) t.push({ l, k: g.k }); }
+      const by = new Map(); t.forEach(({ l, k }) => by.set(k, (by.get(k) || 0) + l));
+      const termos = [...by].map(([k, l]) => `${fmt(l)}/${fmt(CT.z[k].s)} × ${fmt(CT.v[p][k])}`);
+      return termos.join(" + ") + " = " + fmt(valP(p, P));
+    };
+    const linha1 = () => n.map((x, p) => `${x}: total ${fmt(R.tot[p])}` + (N > 1 ? ` → parte justa ${fmt(R.tot[p])} : ${N} = ${fmt(R.pj[p])}` : "")).join(" · ");
+    if (step === 1) return S.m === "cval"
+      ? ["Sistema de valores: quanto vale cada zona do item para cada um (" + (CT.u || "valores") + ").", linha1(), "Cada um tem o seu sistema de valores e não conhece o dos outros."]
+      : [`Cada um dá, em segredo, um valor a cada zona: o seu sistema de valores. Com ${N} jogadores, uma parte justa vale, para quem a recebe, pelo menos 1/${N} do total.`, linha1()];
+    const fim = () => [`Cada um recebe uma parte que vale, na sua avaliação, pelo menos a parte justa (1/${N}).`,
+      n.map((x, p) => `${x}: ${desc(R.own[p])} → ${fmt(R.fin[p])}${u} (parte justa ${fmt(R.pj[p])}) ${R.fin[p] >= R.pj[p] - 1e-9 ? "✔" : "✘"}`).join(" · ")];
+    if (S.m === "cval") {
+      if (step === 2) return [`Dentro de cada zona, o valor reparte-se por igual: valor por ${unit} = valor da zona : tamanho.`,
+        n.map((x, p) => `${x}: ` + CT.z.map((z, k) => `${z.n} ${fmt(CT.v[p][k])} : ${fmt(z.s)} = ${fmt(dens(p, k), 4)}`).join("; ")).join(" · ")];
+      if (step === 3) return [`O pedaço P: ${desc(R.peca)}. Em cada zona, uma proporção (tamanho do pedaço nessa zona : tamanho da zona × valor da zona); depois soma-se.`,
+        n.map((x, p) => `${x}: ${conta(p, R.peca)}${u}`).join(" · ")];
+      return [`Parte justa = total : ${N}. O pedaço é uma parte justa para quem lhe dá pelo menos esse valor.`,
+        n.map((x, p) => `${x}: ${fmt(R.vp[p])} ${R.vp[p] >= R.pj[p] - 1e-9 ? "≥" : "<"} ${fmt(R.pj[p])} ${R.vp[p] >= R.pj[p] - 1e-9 ? "✔" : "✘"}`).join(" · ")];
+    }
+    const ini = bolo() ? ` Os cortes começam em ${fmt(c0())}° e seguem no sentido direto.` : " Os cortes fazem-se da esquerda para a direita.";
+    if (S.m === "cds") {
+      const D = R.D, Sx = R.S;
+      if (step === 2) return [`${n[D]} é o divisor: corta o item em duas partes que, para si, valem o mesmo (${fmt(R.pj[D])}${u} cada).` + ini,
+        R.P.map((P, i) => `P${i + 1}: ${desc(P)} → ${conta(D, P)}`).join(" · "),
+        `${n[D]} não conhece os gostos de ${n[Sx]}: se cortasse partes desiguais, arriscava-se a ficar com a pior.`];
+      if (step === 3) return [`${n[Sx]}, o selecionador, escolhe a parte que vale mais para si.`,
+        R.P.map((P, i) => `P${i + 1}: ${conta(Sx, P)}`).join(" · "),
+        R.tieS ? `As duas valem o mesmo para ${n[Sx]}: tanto faz; fica com P1.` : `${n[Sx]} escolhe P${R.esc + 1}; ${n[D]} fica com P${2 - R.esc}.`];
+      return [...fim(), "O divisor recebe exatamente metade (para si); o selecionador, pelo menos metade. Com dois jogadores, ninguém tem inveja."];
+    }
+    if (S.m === "cdu") {
+      const D = R.D;
+      if (step === 2) return [`${n[D]} é o divisor: divide o item em ${N} partes que, para si, valem ${fmt(R.pj[D])}${u} cada (1/${N}).` + ini,
+        R.parts.map((P, i) => `P${i + 1}: ${desc(P)}`).join(" · ")];
+      if (step === 3) return [`Cada selecionador declara, em segredo, as partes que valem para si pelo menos a parte justa (destacadas, com ✓).`,
+        n.map((x, p) => p === D ? null : `${x} (parte justa ${fmt(R.pj[p])}): {${R.decl[p].map(i => "P" + (i + 1)).join(", ")}}`).filter(Boolean).join(" · ")];
+      if (!R.imp) {
+        if (step === 4) return [R.asg.length > 1 ? `É possível dar a cada selecionador uma parte que declarou, de ${R.asg.length} maneiras. Esta é a ${R.escI + 1}.ª:` : "É possível dar a cada selecionador uma parte que declarou, e só de uma maneira:",
+          n.map((x, p) => `${x} → P${R.parts.indexOf(R.own[p]) + 1}` + (p === D ? " (a que sobra; para o divisor, todas valem o mesmo)" : "")).join(" · "),
+          R.asg.length > 1 ? "Carregue em «Outra distribuição» para ver as outras." : "Cada escolha é obrigatória: quem só aceita uma parte fica com ela."];
+        return fim();
+      }
+      const im = R.imp, nm = X => eJoin(X.map(p => n[p]));
+      if (step === 4) return [`Impasse: ${nm(im.X)} ${im.X.length > 1 ? "só aceitam" : "só aceita"} ${eJoin(im.Y.map(i => "P" + (i + 1)))}: são ${im.X.length} para ${im.Y.length} parte${im.Y.length > 1 ? "s" : ""}.`,
+        `${n[D]}, o divisor, fica com P${R.dPart + 1} (uma parte que ninguém do grupo declarou; podia ser sorteada).` + (im.O.length ? " " + im.O.map(p => `${n[p]} fica com P${R.parts.indexOf(R.own[p]) + 1}.`).join(" ") : ""),
+        `Juntam-se ${eJoin(im.resto.map(i => "P" + (i + 1)))} num novo item e ${nm(im.X)} voltam a dividi-lo (passo seguinte).`];
+      if (step === 5) {
+        const s = R.sub, a = [`Para ${nm(im.X)}, cada parte que não declararam vale menos de 1/${N}: o novo item vale-lhes mais de ${im.X.length}/${N}, e vão dividi-lo entre ${im.X.length}.`];
+        if (s.ds) a.push(`${n[s.D]} divide-o em duas partes iguais para si: ${s.ds.parts.map(P => desc(P)).join(" | ")}.`,
+          `${n[s.ds.S]} escolhe a que vale mais para si (${fmt(s.ds.vs[0])} e ${fmt(s.ds.vs[1])}): ${desc(s.ds.parts[s.ds.e])}.`);
+        else a.push(`${n[s.D]} divide-o em ${im.X.length} partes iguais para si e repete-se o método Divisor Único entre ${nm(im.X)}.`,
+          im.X.map(p => `${n[p]} → ${desc(s.own[p])}`).join(" · "));
+        return a;
+      }
+      return fim();
+    }
+    if (S.m === "csu") {
+      const { sel, d1, d2 } = R;
+      if (step === 2) return [`${n[sel]} é o selecionador; ${n[d1]} e ${n[d2]} são os divisores. 1.ª divisão (Divisor-Selecionador): ${n[d1]} corta o item em duas partes iguais para si.` + ini,
+        R.P.map((P, i) => `P${i + 1}: ${desc(P)} → ${fmt(R.val[d1][i])}`).join(" · ")];
+      if (step === 3) return [`${n[d2]} escolhe a parte que vale mais para si; ${n[d1]} fica com a outra.`,
+        R.P.map((P, i) => `P${i + 1}: ${conta(d2, P)}`).join(" · "),
+        R.tie2 ? `Valem o mesmo para ${n[d2]}: fica com P1 (tanto faz).` : `${n[d2]} fica com P${R.esc + 1}.`];
+      if (step === 4) return ["2.ª divisão: cada divisor divide a sua parte em três pedaços que, para si, valem o mesmo.",
+        ...[d1, d2].map(d => `${n[d]}: ` + R.sub[d].map((P, i) => `${R.lab[d]}${i + 1} ${desc(P)}`).join("; "))];
+      if (step === 5) return [`Seleção: ${n[sel]} escolhe, de cada divisor, o pedaço que vale mais para si.`,
+        ...[d1, d2].map((d, kk) => `De ${n[d]}: ` + R.sub[d].map((P, i) => `${R.lab[d]}${i + 1} ${fmt(R.subVal[kk][i][sel])}`).join(", ") + ` → ${R.lab[d]}${R.pick[kk].i + 1}` + (R.pick[kk].iguais ? " (há pedaços que lhe valem o mesmo: fica com o primeiro)" : "")),
+        `Cada divisor fica com os dois pedaços que lhe restam.`];
+      return [...fim(), "Os divisores ficam com 2/3 de uma parte que, para si, vale pelo menos 1/2; o selecionador escolhe o melhor de três em cada parte."];
+    }
+    if (S.m === "cud") {
+      if (step <= N - 1) {
+        const r = R.rounds[step - 2], k = step - 1, cut = r.jog[0];
+        const a = [`${k}.ª volta (${r.jog.map(p => n[p]).join(", ")}): ${n[cut]} corta uma parte R que, para si, vale 1/${N} do item (${fmt(R.pj[cut])}${u}): ${desc(r.acts[0].P)}.` + (k === 1 ? ini : "")];
+        r.acts.slice(1).forEach(x => a.push(x.a === "diminui"
+          ? `${n[x.p]}: R vale-lhe ${fmt(x.v)} > ${fmt(R.pj[x.p])} → diminui-a para ${desc(x.P)}.`
+          : `${n[x.p]}: R vale-lhe ${fmt(x.v)} ≤ ${fmt(R.pj[x.p])} → passa.`));
+        a.push(r.rec === cut ? `Ninguém diminuiu: R fica com ${n[cut]}, que a cortou.` : `R fica com ${n[r.rec]}, o último a diminuir, e ${n[r.rec]} sai do jogo.`);
+        a.push(`A volta seguinte começa em ${n[r.next]}, o jogador a seguir a ${n[r.rec]} (como nos exames).`);
+        return a;
+      }
+      if (step === N) {
+        const l = R.last;
+        return [`Restam ${n[l.dv]} e ${n[l.ch]}: um divide e o outro escolhe (Divisor-Selecionador). ${n[l.dv]} divide o resto em duas partes iguais para si.`,
+          l.P.map((P, i) => `S${i + 1}: ${desc(P)} → para ${n[l.ch]} vale ${fmt(l.vs[i])}`).join(" · "),
+          l.tie ? `Valem o mesmo para ${n[l.ch]}: fica com S1.` : `${n[l.ch]} escolhe S${l.e + 1}; ${n[l.dv]} fica com S${2 - l.e}.`];
+      }
+      return [...fim(), "Quem recebe R valoriza-a em exatamente 1/N; os outros acham que R vale no máximo 1/N, por isso o resto vale-lhes pelo menos o que falta."];
+    }
+    return [];
+  }
+
   // ---------- em baixo: passos, opções e exemplos ----------
   function optGroups(fs) {
     const f = fs * 0.8, bh = 1.35 * fs, gap = 0.5 * fs, bs = 0.72 * fs;
@@ -1127,6 +1785,7 @@
         button(x, by, bw("▶"), bh, "▶", false, "next", {}, C.d, f, !S.all && S.step < NSTEPS()); x += bw("▶") + gap;
         button(x, by, bw("Tudo"), bh, "Tudo", S.all, "all", {}, C.muted, f);
       } },
+      isC(S.m) ? { w: 0, draw: () => {} } :
       S.m === "mk" ? { w: cw("Valores") + (AM.val ? 1.1 * fs + cw("Inveja") : 0), draw: (x, y, h) => {
         x = cbox(x, y, h, bs, fs, !!AM.val, "Valores", { kind: "mval" }) + 1.1 * fs;
         if (AM.val) cbox(x, y, h, bs, fs, AM.inv, "Inveja", { kind: "inv2" });
@@ -1142,7 +1801,7 @@
       } },
       // exemplos numa lista (combobox), para não ocuparem várias linhas
       (() => {
-        const lista = S.m === "mk" ? MK_EX : S.m === "aw" ? AW_EX : EXAMPLES;
+        const lista = isC(S.m) ? CEX[S.m] : S.m === "mk" ? MK_EX : S.m === "aw" ? AW_EX : EXAMPLES;
         const selW = Math.max(...lista.map(e => tw(e.label, f, FONT, 700))) + 3 * fs;
         const lab = tw(exLab, fs * 0.8) + 0.5 * fs;
         return { w: lab + selW, draw: (x, y, h) => {
@@ -1164,7 +1823,7 @@
       SEL.innerHTML = '<option value="">— outro (editado) —</option>' + lista.map((e, i) => `<option value="${i}">${e.label}</option>`).join("");
       selModo = S.m;
     }
-    const ex = S.m === "mk" ? AM.ex : S.m === "aw" ? AJ.ex : S.ex;
+    const ex = isC(S.m) ? CT.ex : S.m === "mk" ? AM.ex : S.m === "aw" ? AJ.ex : S.ex;
     SEL.value = ex == null ? "" : String(ex);
     SEL.options[0].hidden = ex != null;
     SEL.style.color = C.ink; SEL.style.background = C.btn;
@@ -1198,11 +1857,11 @@
     AM.val = e.val ? e.val.map(r => [...r]) : null; AM.ord = e.ord ? [...e.ord] : null; AM.ordSrc = e.ord ? "ex" : null; AM.pre = e.pre || ""; AM.tie = {};
   }
   function loadExample(i) {
-    if (S.m === "mk") setMK(i); else if (S.m === "aw") setAW(i); else setLic(i);
+    if (isC(S.m)) { setCT(S.m, i); CT = CTS[S.m]; } else if (S.m === "mk") setMK(i); else if (S.m === "aw") setAW(i); else setLic(i);
     S.step = 1; S.all = false;
     changed(true);
   }
-  function edit(fn) { fn(); if (S.m === "lic") S.ex = null; if (S.m === "mk") AM.ex = null; changed(true); }
+  function edit(fn) { fn(); if (S.m === "lic") S.ex = null; if (S.m === "mk") AM.ex = null; if (isC(S.m)) CT.ex = null; changed(true); }
   const inRect = (r, x, y) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
   cv.addEventListener("pointerdown", e => {
     if (document.activeElement && document.activeElement.classList.contains("inp")) document.activeElement.blur();
@@ -1210,13 +1869,54 @@
     if (!h) return;
     if (window.gcEvt) gcEvt(h);
     e.preventDefault();
+    if (h.kind === "caso") {
+      if ((h.v === "c") === isC(S.m)) return;
+      if (isC(S.m)) S.lastC = S.m; else S.lastD = S.m;
+      return act({ kind: "mode", m: h.v === "c" ? (S.lastC || "cval") : (S.lastD || "lic") });
+    }
+    act(h);
+  });
+  function act(h) {
     if (h.kind === "mode") {
       if (S.m === h.m) return;
       S.m = h.m; S.step = 1; S.all = false;
+      if (isC(S.m)) { if (!CTS[S.m]) setCT(S.m, 0); CT = CTS[S.m]; }
       if (S.m === "aw" && !AJ.j.length) setAW(0);
       if (S.m === "mk" && !AM.j.length) setMK(0);
       if (S.m === "lic" && !S.j.length) setLic(0);
       changed(true); return;
+    }
+    if (isC(S.m)) {
+      const N = CT.j.length, Z = CT.z.length;
+      if (h.kind === "ctforma") {
+        if (CT.f === h.v) return;
+        return edit(() => {
+          const T = ctT() || 1, alvo = h.v === "bolo" ? 360 : 12;
+          CT.z.forEach(z => z.s = Math.round(z.s / T * alvo * 100) / 100);
+          if (h.v === "bolo") { const d = 360 - CT.z.reduce((a, z) => a + z.s, 0); CT.z[CT.z.length - 1].s = Math.round((CT.z[CT.z.length - 1].s + d) * 100) / 100; }
+          CT.f = h.v; CT.p = h.v === "bolo" ? [0, 90] : [0, alvo / 2];
+        });
+      }
+      if (h.kind === "ctcol") return edit(() => { const z = CT.z[h.k]; z.c = CPAL[(CPAL.indexOf(z.c) + 1) % CPAL.length]; });
+      if (h.kind === "ctd") return edit(() => { CT.d = (CT.d + 1) % N; CT.esc = 0; });
+      if (h.kind === "ctsel") return edit(() => { CT.sel = (CT.sel + 1) % N; if (CT.d1 === CT.sel) CT.d1 = (CT.sel + 1) % N; });
+      if (h.kind === "ctd1") return edit(() => { const outros = [0, 1, 2].filter(p => p !== CT.sel); CT.d1 = outros[(outros.indexOf(CT.d1) + 1) % 2]; });
+      if (h.kind === "ctesc") { CT.esc = (CT.esc || 0) + 1; changed(); return; }
+      if (h.kind === "ctshuf") return edit(() => {
+        const o = CT.j.map((_, p) => p);
+        for (let k = o.length - 1; k > 0; k--) { const r = Math.floor(Math.random() * (k + 1)); [o[k], o[r]] = [o[r], o[k]]; }
+        CT.j = o.map(p => CT.j[p]); CT.v = o.map(p => CT.v[p]);
+      });
+      if (h.kind === "ctaddZ") return edit(() => {
+        if (bolo()) { const l = CT.z[Z - 1], s2 = Math.round(l.s / 2 * 100) / 100; CT.z.push({ n: "zona " + (Z + 1), s: Math.round((l.s - s2) * 100) / 100, c: CPAL[(CPAL.indexOf(l.c) + 3) % CPAL.length] }); l.s = s2; CT.v.forEach(r => { const h2 = r[Z - 1] / 2; r[Z - 1] = h2; r.push(h2); }); }
+        else { const l = CT.z[Z - 1]; CT.z.push({ n: "zona " + (Z + 1), s: l.s, c: CPAL[(CPAL.indexOf(l.c) + 3) % CPAL.length] }); CT.v.forEach(r => r.push(r[Z - 1])); }
+      });
+      if (h.kind === "ctdelZ") return edit(() => {
+        const l = CT.z.pop();
+        if (bolo()) { CT.z[Z - 2].s += l.s; CT.v.forEach(r => { r[Z - 2] += r[Z - 1]; r.pop(); }); } else CT.v.forEach(r => r.pop());
+      });
+      if (h.kind === "ctaddJ") return edit(() => { CT.j.push("J" + (N + 1)); CT.v.push(CT.z.map(z => Math.round(z.s * 100) / 100)); });
+      if (h.kind === "ctdelJ") return edit(() => { CT.j.pop(); CT.v.pop(); CT.d = Math.min(CT.d, N - 2); CT.sel = Math.min(CT.sel, N - 2); });
     }
     if (S.m === "mk") {
       const evenM = () => AM.j.map((_, p) => fairMarks(p));
@@ -1294,7 +1994,7 @@
     if (h.kind === "delJ") return edit(() => { S.j.pop(); S.v.forEach(r => r.pop()); S.q = S.j.map(() => Math.round(10000 / S.j.length) / 100); });
     if (h.kind === "addB") return edit(() => { S.b.push((S.tar ? "Tarefa " : "Item ") + (S.b.length + 1)); S.v.push(S.j.map(() => 0)); });
     if (h.kind === "delB") return edit(() => { S.b.pop(); S.v.pop(); });
-  });
+  }
   cv.addEventListener("pointermove", e => {
     const h = hits.find(h => inRect(h.rect, e.clientX, e.clientY));
     cv.style.cursor = h ? "pointer" : "default";
@@ -1311,6 +2011,19 @@
 
   // ---------- endereço: #m=lic&j=Afonso;Beatriz&b=Casa;Iate&v=100,180;200,150&u=€&passo=3&tar&q=50,50&inv&tudo ----------
   function writeHash() {
+    if (isC(S.m)) {
+      const nx = x => isFinite(x) ? String(+(+x).toFixed(4)) : "";
+      const p = ["m=" + S.m, "f=" + CT.f, "z=" + CT.z.map(z => `${z.n}:${nx(z.s)}:${z.c.slice(1)}`).join(";"), "j=" + CT.j.join(";"),
+        "v=" + CT.v.map(r => r.map(nx).join(",")).join(";"), "u=" + CT.u, "passo=" + S.step];
+      if (!bolo()) p.push("lu=" + CT.lu);
+      if (bolo() && S.m !== "cval") p.push("c0=" + nx(CT.c0));
+      if (S.m === "cval") p.push("p=" + CT.p.map(nx).join(","));
+      if (S.m === "cds" || S.m === "cdu") p.push("d=" + CT.d);
+      if (S.m === "csu") p.push("sel=" + CT.sel, "d1=" + CT.d1);
+      if (S.all) p.push("tudo");
+      history.replaceState(null, "", "#" + p.map(s => s.replace(/=(.*)$/, (m, v) => "=" + encodeURIComponent(v))).join("&"));
+      return;
+    }
     if (S.m === "mk") {
       const p = ["m=mk", "j=" + AM.j.join(";"), "t=" + AM.t.join(";"), "l=" + AM.l.join(""), "mk=" + AM.m.map(r => r.map(x => isFinite(x) ? x : "").join(",")).join(";"), "passo=" + S.step];
       if (AM.val) p.push("val=" + AM.val.map(r => r.map(x => isFinite(x) ? x : "").join(",")).join(";"));
@@ -1344,6 +2057,28 @@
   function readHash() {
     const hp = new URLSearchParams(location.hash.slice(1));
     const ex = hp.get("ex");
+    if (isC(hp.get("m")) && CEX[hp.get("m")]) {
+      const m = hp.get("m");
+      S.m = m; S.all = hp.has("tudo"); S.step = 1;
+      if (!S.j.length) setLic(0);
+      if (ex != null && CEX[m][+ex]) setCT(m, +ex);
+      else {
+        const z = (hp.get("z") || "").split(";").filter(Boolean).map(t => { const [n, sz, c] = t.split(":"); return { n, s: parseNum(sz), c: /^[0-9a-f]{6}$/i.test(c || "") ? "#" + c : CPAL[0] }; });
+        const j = (hp.get("j") || "").split(";").filter(Boolean), v = (hp.get("v") || "").split(";").map(r => r.split(",").map(parseNum));
+        if (z.length >= 1 && z.length <= 6 && j.length >= 1 && j.length <= MAXJ && v.length === j.length && v.every(r => r.length === z.length)) {
+          setCT(m, 0);
+          Object.assign(CTS[m], { ex: null, f: hp.get("f") === "faixa" ? "faixa" : "bolo", z, j, v, u: hp.get("u") ?? "€", lu: hp.get("lu") || "cm",
+            c0: parseNum(hp.get("c0") || "0") || 0, d: +hp.get("d") || 0, sel: hp.has("sel") ? +hp.get("sel") : 2, d1: +hp.get("d1") || 0,
+            p: hp.has("p") ? hp.get("p").split(",").map(parseNum) : [0, 90] });
+          const e = CEX[m].findIndex(x => JSON.stringify([x.j, x.v, x.z.map(q => [q.n, q.s])]) === JSON.stringify([j, v, z.map(q => [q.n, q.s])]));
+          if (e >= 0) CTS[m].ex = e;
+        } else setCT(m, 0);
+      }
+      CT = CTS[m];
+      if (+hp.get("passo") >= 1) S.step = +hp.get("passo");
+      buildInputs();
+      return;
+    }
     if (hp.get("m") === "mk") {
       S.m = "mk"; S.all = hp.has("tudo"); S.step = 1; AM.inv = hp.has("inv");
       if (!S.j.length) setLic(0);
