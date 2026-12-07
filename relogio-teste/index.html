@@ -105,7 +105,8 @@
 
   /* modo «fixo»: esconde setas, durações e tracejados (para projetar) */
   body.fixo .seta button, body.fixo .duracoes { visibility: hidden; }
-  body.fixo .campo input { border-bottom-color: transparent; pointer-events: none; }
+  body.fixo .campo input { border-bottom-color: transparent; pointer-events: none; cursor: default; }
+  body.fixo .campo { cursor: default; }
   body.fixo .campo.vazio { display: none; }
   body.fixo .lema { pointer-events: none; }
   body.fixo .lema:empty { display: none; }
@@ -179,7 +180,7 @@
   <div class="nota">Experimentar também confirma o volume das colunas. A escolha vai no link copiado com o botão direito.</div>
 </div>
 <div class="barra">
-  <button type="button" id="b-fixo" title="Fixar (esconder as setas, para projetar)">🔒</button>
+  <button type="button" id="b-fixo" title="Fixar (esconder as setas e bloquear os campos, para projetar)">🔓</button>
   <button type="button" id="b-el" title="Onda de pressão na barra (ligar/desligar)">〰</button>
   <button type="button" id="b-som" title="Som: escolher os momentos em que toca">🔕</button>
   <button type="button" id="b-letra" title="Letra xkcd / letra normal">Aa</button>
@@ -336,8 +337,12 @@
     if (x) el.innerHTML = t.replace(/[&<>]/g, "").replace(/\d/g, '<span class="d">$&</span>'); else el.textContent = t; };
 
   // fixo
-  const aplicaFixo = f => { document.body.classList.toggle("fixo", f); $("b-fixo").textContent = f ? "🔓" : "🔒";
-    $("b-fixo").title = f ? "Desafixar (mostrar as setas)" : "Fixar (esconder as setas, para projetar)";
+  // o botão mostra o estado: 🔓 = aberto (pode editar), 🔒 = fixo (pedido do utilizador, 2026-12-07);
+  // fixo, os campos ficam só de leitura (antes um clique no rótulo ou o Tab ainda os editava)
+  const aplicaFixo = f => { document.body.classList.toggle("fixo", f); $("b-fixo").textContent = f ? "🔒" : "🔓";
+    $("b-fixo").title = f ? "Fixo: carregar para voltar a editar" : "Fixar (esconder as setas e bloquear os campos, para projetar)";
+    document.querySelectorAll(".campo input").forEach(i => { i.readOnly = f; i.tabIndex = f ? -1 : 0; if (f) i.blur(); });
+    const l = $("lema"); l.contentEditable = f ? "false" : "true"; if (f) l.blur();
     marcarVazios(); };
   const marcarVazios = () => document.querySelectorAll(".campo").forEach(c => c.classList.toggle("vazio", !c.querySelector("input").value.trim()));
   aplicaFixo(!!S.fixo);
