@@ -40,17 +40,17 @@
   .barra button:hover { border-color: var(--accent); }
   .barra button.ligado { border-color: var(--ok); box-shadow: 0 0 0 2px var(--ok) inset; }
 
-  .palco { flex: 1; display: grid; grid-template-columns: auto 1fr; gap: 3vw; align-items: center;
-           padding: 3vh 4vw; min-height: 0; }
+  .palco { flex: 1; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2.5vw; align-items: center;
+           padding: 3vh 4vw 3vh 1.5vw; min-height: 0; }   /* margem esquerda curta: mais espaço para o painel (pedido do utilizador, 2026-12-07) */
   @media (orientation: portrait) { .palco { grid-template-columns: 1fr; grid-template-rows: auto 1fr; gap: 2vh; justify-items: center; } }
 
   /* relógio */
   .relogio { display: flex; flex-direction: column; align-items: center; gap: 1vh; }
-  #mostrador { width: min(36vw, 52vh); height: min(36vw, 52vh); }   /* analógico mais pequeno; o digital é o principal */
+  #mostrador { width: min(31vw, 52vh); height: min(31vw, 52vh); }   /* analógico mais pequeno; o digital é o principal */
   @media (orientation: portrait) { #mostrador { width: min(56vw, 30vh); height: min(56vw, 30vh); } }
-  .digital { font-family: "IBM Plex Mono", monospace; font-weight: 600; font-size: clamp(2.52rem, 12.61vmin, 8.73rem);   /* (−3 %, pedido do utilizador) */
+  .digital { font-family: "IBM Plex Mono", monospace; font-weight: 600; font-size: clamp(2.52rem, min(12.61vmin, 6.6vw), 8.73rem);   /* (−3 %, pedido do utilizador; no 4:3 também limitada pela largura) */
              color: var(--ok); letter-spacing: .02em; line-height: 1; }
-  .data { color: var(--muted); font-size: clamp(1.2rem, 4.2vmin, 2.6rem); text-align: center; }
+  .data { color: var(--muted); font-size: clamp(1.1rem, min(4.2vmin, 2.3vw), 2.6rem); text-align: center; }
 
   /* painel */
   .painel { display: flex; flex-direction: column; gap: 2.6vh; min-width: 0;
@@ -58,7 +58,7 @@
   @media (orientation: portrait) { .painel { border-left: 0; padding-left: 0; border-top: 3px solid var(--line); padding-top: 2vh; width: 100%; } }
   .prova { display: grid; grid-template-columns: 1fr auto; gap: .2em 1.2em; align-items: start;
            border-bottom: 2px solid var(--line); padding-bottom: 1.6vh; }
-  .campos { display: flex; flex-direction: column; gap: .25em; font-size: clamp(1.3rem, 4.6vmin, 3rem); min-width: 0; }
+  .campos { display: flex; flex-direction: column; gap: .25em; font-size: clamp(1.2rem, min(4.6vmin, 2.9vw), 3rem); min-width: 0; }
   .campo { display: flex; align-items: baseline; gap: .45em; min-width: 0; }
   .campo b { white-space: nowrap; }
   .campo input { flex: 1; min-width: 4ch; font: inherit; color: var(--ink); background: transparent; border: 0;
@@ -66,11 +66,11 @@
   .campo input:focus { outline: none; border-bottom-color: var(--accent); }
   .campo input::placeholder { color: var(--muted); opacity: .6; font-variant: normal; font-style: italic; }
   .campo.vazio { display: flex; }
-  .logo { height: clamp(56px, 16vmin, 150px); width: auto; }
+  .logo { height: clamp(40px, min(11vmin, 8vw), 110px); width: auto; }   /* mais pequeno (pedido do utilizador, 2026-12-07) */
   html.escuro .logo { background: #fff; border-radius: 8px; padding: 6px 10px; }   /* o logótipo tem fundo branco */
 
   .horas { display: flex; gap: 4vw; flex-wrap: wrap; align-items: center; }
-  .hora { display: flex; align-items: center; gap: .5em; font-size: clamp(1.2rem, 4.4vmin, 3rem); }
+  .hora { display: flex; align-items: center; gap: .5em; font-size: clamp(1.1rem, min(4.4vmin, 2.8vw), 3rem); }
   .hora > span { font-weight: 700; }
   .hm { display: inline-flex; align-items: center; font-family: "IBM Plex Mono", monospace; font-weight: 600; color: var(--ok); }
   .seta { display: flex; flex-direction: column; align-items: center; }
@@ -82,7 +82,7 @@
 
   .restante { display: flex; flex-direction: column; gap: .2em; }
   .restante .rot { font-size: clamp(1.1rem, 3.6vmin, 2.4rem); font-weight: 700; color: var(--muted); }
-  .restante .val { font-family: "IBM Plex Mono", monospace; font-weight: 600; font-size: clamp(2.4rem, 11vmin, 8rem);
+  .restante .val { font-family: "IBM Plex Mono", monospace; font-weight: 600; font-size: clamp(2.2rem, min(11vmin, 6.4vw), 8rem);
                    line-height: 1.05; color: var(--ok); transition: color .4s; }
   .restante.rosa .val { color: var(--rosa); }
   .restante.aviso .val { color: var(--aviso); }
@@ -601,6 +601,17 @@
   document.addEventListener("keydown", e => { if (e.key === "Escape") { fecharMenu(); $("aviso").classList.remove("aberto"); $("caixa-som").classList.remove("aberto"); } });
   $("m-link").onclick = () => { fecharMenu(); copiar(linkPreparacao(true)); };
   $("m-link-sem").onclick = () => { fecharMenu(); copiar(linkPreparacao(false)); };
+
+  // ---------- nomes compridos (Prova, Código, Fase): a letra encolhe até caberem na caixa, até 60 % ----------
+  const encaixa = () => ["c-prova", "c-codigo", "c-fase"].forEach(id => {
+    const el = $(id); if (!el) return;
+    el.style.fontSize = "";
+    for (let k = 1; k > 0.6 && el.scrollWidth > el.clientWidth + 1; k -= 0.05) el.style.fontSize = k.toFixed(2) + "em";
+  });
+  ["c-prova", "c-codigo", "c-fase"].forEach(id => $(id) && $(id).addEventListener("input", encaixa));
+  window.addEventListener("resize", encaixa);
+  if (document.fonts) document.fonts.ready.then(encaixa);
+  setTimeout(encaixa, 300);
 
   // ---------- o ecrã não adormece enquanto a página está visível ----------
   let trinco = null;
