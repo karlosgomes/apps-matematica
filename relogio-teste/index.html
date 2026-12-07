@@ -165,6 +165,7 @@
 <div id="menu" role="menu">
   <button type="button" role="menuitem" id="m-link">🔗 Copiar o link desta preparação</button>
   <button type="button" role="menuitem" id="m-link-sem">🔗 Copiar o link sem as horas</button>
+  <button type="button" role="menuitem" id="m-repor">↺ Repor os valores de origem</button>
   <div class="nota" id="m-nota"></div>
 </div>
 <div id="aviso" role="status"></div>
@@ -248,6 +249,8 @@
 
   // ---------- estado (guardado no navegador; início e fim só valem no próprio dia) ----------
   let S = {};
+  // ?repor (ou o menu do botão direito): apaga o que estava guardado e volta ao estado de origem
+  if (new URLSearchParams(location.search).has("repor")) { try { localStorage.removeItem(CHAVE); } catch (e) {} history.replaceState(null, "", location.pathname); }
   try { S = JSON.parse(localStorage.getItem(CHAVE)) || {}; } catch (e) {}
   if (S.dia !== hoje() || S.ini == null) {
     S.ini = arred5(agoraMin());
@@ -601,6 +604,12 @@
   document.addEventListener("keydown", e => { if (e.key === "Escape") { fecharMenu(); $("aviso").classList.remove("aberto"); $("caixa-som").classList.remove("aberto"); } });
   $("m-link").onclick = () => { fecharMenu(); copiar(linkPreparacao(true)); };
   $("m-link-sem").onclick = () => { fecharMenu(); copiar(linkPreparacao(false)); };
+  $("m-repor").onclick = () => {
+    fecharMenu();
+    if (!confirm("Repor os valores de origem? Apagam-se a prova, o código, a fase, a frase, as horas e os sons guardados neste navegador.")) return;
+    try { localStorage.removeItem(CHAVE); } catch (e) {}
+    location.reload();
+  };
 
   // ---------- nomes compridos (Prova, Código, Fase): a letra encolhe até caberem na caixa, até 60 % ----------
   const encaixa = () => ["c-prova", "c-codigo", "c-fase"].forEach(id => {
