@@ -165,16 +165,25 @@
   #teclas button.esp { color: var(--accent); }
   #teclas button:active { background: var(--accent); color: #fff; }
   #saida .pedido button { font: inherit; color: #fff; background: var(--accent); border: 0; border-radius: 4px; padding: 0 10px; margin-left: 6px; }
+  /* ecrã estreito ao alto: código em cima, saída em baixo, barra horizontal arrastável (2026-12-08; ao baixo fica lado a lado) */
+  @media (max-width: 800px) and (orientation: portrait) {
+    main { grid-template-columns: 1fr; grid-template-rows: minmax(100px, var(--cima, 55%)) 14px minmax(80px, 1fr); }
+    #divisor { cursor: row-resize; border: 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+    #divisor::after { left: 50%; right: auto; top: 4px; bottom: 4px; height: auto; width: 48px; margin: 0 0 0 -24px;
+                      background: repeating-linear-gradient(to right, var(--muted) 0 2px, transparent 2px 5px); }
+    #editor-caixa { border-right: 0; }
+  }
   @media (max-width: 800px) {
-    main { grid-template-columns: 1fr; grid-template-rows: minmax(260px, 55%) 1fr; }
-    #divisor { display: none; }
-    #editor-caixa { border-right: 0; border-bottom: 1px solid var(--line); }
     header { padding: 8px 12px; }
     select { max-width: 10em; }
   }
+  /* telemóvel/tablet (ecrã tátil ou estreito): sem a nota do «Descarregar» por baixo da saída */
+  @media (max-width: 800px), (pointer: coarse) { #aviso { display: none; } }
+  #ecra { display: none; padding: 5px 10px; }
+  #ecra[aria-pressed="true"] { background: #fff; color: var(--banner); }
   /* telemóvel (2026-12-08): os botões menos usados ficam atrás do «⋯», para o código ter mais espaço */
   #mais { display: none; font-weight: 700; padding: 5px 12px; }
-  @media (max-width: 600px) {
+  @media (max-width: 600px), (max-height: 500px) {
     header { gap: 6px; padding: 6px 8px; }
     header h1 { margin-right: 2px; }
     header .sec { display: none; }
@@ -242,6 +251,7 @@
   </div>
   <button id="tema" aria-label="Alternar modo claro/escuro"></button>
   <button id="mais" aria-expanded="false" title="Mais botões">⋯</button>
+  <button id="ecra" aria-pressed="false" title="Ecrã inteiro">⛶</button>
   <button id="executar" disabled title="Executar (Ctrl+Enter)">A carregar…</button>
   <button id="parar" hidden title="Parar o programa (Esc)">■ Parar</button>
   <input type="file" id="ficheiro" accept=".py,.txt,text/x-python,text/plain" hidden>
@@ -978,24 +988,43 @@ ${body}
   // ---------- barra entre o código e a saída ----------
   // a largura do código guarda-se como fração da janela (apps-mat-python-divisor), para se adaptar a outros ecrãs
   {
-    const div = $("divisor"), main = document.querySelector("main"), CH = "apps-mat-python-divisor";
+    // ao alto num ecrã estreito a barra é horizontal: a altura do código guarda-se à parte (apps-mat-python-divisor-v, 2026-12-08)
+    const div = $("divisor"), main = document.querySelector("main"), CH = "apps-mat-python-divisor", CV = "apps-mat-python-divisor-v";
+    const alto = matchMedia("(max-width: 800px) and (orientation: portrait)");
     const aplicar = f => {
-      const w = main.clientWidth, px = Math.max(200, Math.min(w - 208, f * w));
-      main.style.setProperty("--esq", px + "px"); editor.refresh();
+      if (f === null) main.style.removeProperty("--esq");
+      else { const w = main.clientWidth, px = Math.max(200, Math.min(w - 208, f * w)); main.style.setProperty("--esq", px + "px"); }
+      editor.refresh();
     };
-    let frac = null;
+    const aplicarV = f => {
+      if (f === null) main.style.removeProperty("--cima");
+      else { const h = main.clientHeight, px = Math.max(100, Math.min(h - 94, f * h)); main.style.setProperty("--cima", px + "px"); }
+      editor.refresh();
+    };
+    let frac = null, fracV = null;
     try { const v = parseFloat(localStorage.getItem(CH)); if (v > 0 && v < 1) frac = v; } catch (e) {}
+    try { const v = parseFloat(localStorage.getItem(CV)); if (v > 0 && v < 1) fracV = v; } catch (e) {}
     if (frac) aplicar(frac);
-    const guardar = () => { try { frac === null ? localStorage.removeItem(CH) : localStorage.setItem(CH, String(frac)); } catch (e) {} };
+    if (fracV) aplicarV(fracV);
+    // rodar o telemóvel ou mudar o tamanho da janela: recalcula a partir das frações
+    addEventListener("resize", () => { if (frac) aplicar(frac); if (fracV) aplicarV(fracV); });
+    const guardar = () => { try {
+      frac === null ? localStorage.removeItem(CH) : localStorage.setItem(CH, String(frac));
+      fracV === null ? localStorage.removeItem(CV) : localStorage.setItem(CV, String(fracV));
+    } catch (e) {} };
     let arr = null;
-    div.addEventListener("pointerdown", e => { arr = { x0: e.clientX, w0: $("editor-caixa").offsetWidth }; div.setPointerCapture(e.pointerId); div.classList.add("ativo"); e.preventDefault(); });
+    div.addEventListener("pointerdown", e => {
+      arr = { x0: e.clientX, y0: e.clientY, w0: $("editor-caixa").offsetWidth, h0: $("editor-caixa").offsetHeight, v: alto.matches };
+      div.setPointerCapture(e.pointerId); div.classList.add("ativo"); e.preventDefault();
+    });
     div.addEventListener("pointermove", e => {
       if (!arr) return;
-      frac = (arr.w0 + e.clientX - arr.x0) / main.clientWidth; aplicar(frac);
+      if (arr.v) { fracV = (arr.h0 + e.clientY - arr.y0) / main.clientHeight; aplicarV(fracV); }
+      else { frac = (arr.w0 + e.clientX - arr.x0) / main.clientWidth; aplicar(frac); }
     });
     const fim = () => { if (!arr) return; arr = null; div.classList.remove("ativo"); guardar(); };
     div.addEventListener("pointerup", fim); div.addEventListener("pointercancel", fim);
-    div.addEventListener("dblclick", () => { frac = null; main.style.removeProperty("--esq"); editor.refresh(); guardar(); });
+    div.addEventListener("dblclick", () => { if (alto.matches) { fracV = null; aplicarV(null); } else { frac = null; aplicar(null); } guardar(); });
     div.addEventListener("keydown", e => {
       if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
       e.preventDefault();
@@ -1112,6 +1141,20 @@ ${body}
     { t: "←", f: "esq", d: "Cursor para a esquerda" }, { t: "→", f: "dir", d: "Cursor para a direita" },
   ];
   const teclasEl = $("teclas");
+  // ecrã inteiro (2026-12-08): só onde o navegador deixa (no iPhone não há para páginas) e em ecrãs táteis ou estreitos
+  {
+    const b = $("ecra"), d = document, el = d.documentElement;
+    const pode = d.fullscreenEnabled || d.webkitFullscreenEnabled;
+    const atual = () => d.fullscreenElement || d.webkitFullscreenElement;
+    const mostrar = () => { b.style.display = pode && matchMedia("(max-width: 800px), (pointer: coarse)").matches ? "inline-block" : "none"; };
+    mostrar(); addEventListener("resize", mostrar);
+    b.addEventListener("click", () => {
+      if (atual()) (d.exitFullscreen || d.webkitExitFullscreen).call(d);
+      else (el.requestFullscreen || el.webkitRequestFullscreen).call(el);
+    });
+    const mudou = () => { const f = !!atual(); b.setAttribute("aria-pressed", f); b.title = f ? "Sair do ecrã inteiro" : "Ecrã inteiro"; setTimeout(() => editor.refresh(), 100); };
+    d.addEventListener("fullscreenchange", mudou); d.addEventListener("webkitfullscreenchange", mudou);
+  }
   $("mais").addEventListener("click", () => {
     const h = document.querySelector("header"), a = h.classList.toggle("aberto");
     $("mais").setAttribute("aria-expanded", a); editor.refresh();
@@ -1287,6 +1330,7 @@ ${body}
       pronto = true; btnExec.disabled = false; btnExec.textContent = "▶ Executar";
       if (!aCorrer) setEstado(/Interrompido/.test(estado.textContent) ? "Interrompido. Pronto para executar outra vez."
         : motor === "casio" ? "Pronto (MicroPython 1.9.4, como na calculadora CASIO: só os módulos da calculadora). Ctrl+Enter executa."
+        : matchMedia("(max-width: 800px), (pointer: coarse)").matches ? "Pronto."   // telemóvel: sem as dicas do teclado (2026-12-08)
         : "Pronto. Ctrl+Enter executa; Ctrl+Espaço completa o nome; Ctrl+/ comenta as linhas selecionadas; Ctrl+L sobe a linha do cursor para perto do topo.");
     }
     else if (m.tipo === "falhou") { console.error("Pyodide:", m.t); setEstado("Não foi possível carregar o Python. Verifique a ligação à Internet e recarregue a página.", "erro"); }
