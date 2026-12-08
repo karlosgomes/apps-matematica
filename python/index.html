@@ -153,12 +153,15 @@
   #msg { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--banner); color: #fff;
          padding: 8px 16px; border-radius: 8px; font-size: .92rem; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 90vw; }
   #msg.ver { opacity: 1; }
-  /* barra de símbolos do telemóvel (2026-12-08): por cima do teclado do ecrã, só com o editor em foco */
-  #teclas { display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; gap: 5px; padding: 5px 6px;
-            background: var(--panel); border-top: 1px solid var(--line); overflow-x: auto; scrollbar-width: none;
+  /* barra de símbolos do telemóvel (2026-12-08): fixa no topo da caixa do código, sempre à vista em ecrãs táteis ou estreitos
+     (por cima do teclado do ecrã falhava no iPhone); enquanto se escreve, o cabeçalho esconde-se (body.escrever) */
+  #teclas { display: none; flex: 0 0 auto; gap: 5px; padding: 5px 6px;
+            background: var(--panel); border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none;
             -webkit-overflow-scrolling: touch; touch-action: pan-x; }
   #teclas::-webkit-scrollbar { display: none; }
-  #teclas.ver { display: flex; }
+  @media (max-width: 800px), (pointer: coarse) { #teclas { display: flex; } }
+  body.escrever header { display: none; }
+  #teclas button.exec { color: #fff; background: var(--accent); border-color: var(--accent); }
   #teclas button { flex: 0 0 auto; min-width: 42px; height: 42px; padding: 0 10px; border-radius: 8px; color: var(--ink);
                    background: var(--bg); border: 1px solid var(--line); font: 600 19px/1 "IBM Plex Mono", ui-monospace, monospace;
                    -webkit-user-select: none; user-select: none; }
@@ -257,7 +260,7 @@
   <input type="file" id="ficheiro" accept=".py,.txt,text/x-python,text/plain" hidden>
 </header>
 <main>
-  <div id="editor-caixa"><textarea id="codigo"></textarea></div>
+  <div id="editor-caixa"><div id="teclas" role="toolbar" aria-label="Símbolos do Python"></div><textarea id="codigo"></textarea></div>
   <div id="divisor" role="separator" aria-orientation="vertical" aria-label="Arrastar para mudar a largura do código e da saída" tabindex="0" title="Arrastar para mudar as larguras (duplo clique: metade/metade)"></div>
   <div id="saida-caixa">
     <div class="barra"><span id="estado">A carregar o Python (só demora da primeira vez)…</span><button id="saida-menos" title="Letra da saída mais pequena">A−</button><button id="saida-mais" title="Letra da saída maior; duplo clique num dos dois volta ao tamanho normal">A+</button><button id="limpar">Limpar</button></div>
@@ -265,7 +268,6 @@
     <div id="aviso">Os programas ficam guardados automaticamente <b>neste navegador</b>. Para os levar para outro computador, use «Descarregar».</div>
   </div>
 </main>
-<div id="teclas" role="toolbar" aria-label="Símbolos do Python"></div>
 <div id="msg" role="status"></div>
 <div id="rel-back" hidden></div>
 <dialog id="rel-dlg" aria-labelledby="rel-h" aria-modal="true">
@@ -709,9 +711,12 @@ plt.show()
     const l = Math.max(0, cm.getCursor().line - 3);
     cm.scrollTo(null, cm.charCoords({ line: l, ch: 0 }, "local").top);
   }
+  // telemóvel/tablet: o editor só ganha o foco quando o aluno lhe toca (senão o cabeçalho esconde-se e o teclado pode abrir)
+  const ehTelemovel = () => matchMedia("(max-width: 800px), (pointer: coarse)").matches;
+  const focarEditor = () => { if (!ehTelemovel()) editor.focus(); };
   const editor = CodeMirror.fromTextArea($("codigo"), {
     mode: "python-colab", lineNumbers: true, indentUnit: 4, tabSize: 4, matchBrackets: true, autoCloseBrackets: true,
-    autofocus: !matchMedia("(pointer: coarse)").matches,   // no telemóvel não abre o teclado nem a barra de símbolos ao entrar
+    autofocus: !matchMedia("(max-width: 800px), (pointer: coarse)").matches,   // no telemóvel não abre o teclado nem a barra de símbolos ao entrar
     scrollPastEnd: true,
     spellcheck: false, autocorrect: false, autocapitalize: false,   // telemóvel: sem corretor nem maiúscula automática (2026-12-08)   // a última linha pode subir até ao topo da caixa (pedido do utilizador, 2026-11-28)
     extraKeys: {
@@ -1131,9 +1136,10 @@ ${body}
     }
   });
   // ---------- barra de símbolos para o telemóvel (2026-12-08) ----------
-  // Aparece por cima do teclado do ecrã enquanto o editor tem o foco, em ecrãs táteis ou estreitos.
-  // Os botões não tiram o foco ao editor (preventDefault no pointerdown/mousedown), por isso o teclado não se fecha.
+  // Fica no topo da caixa do código, em ecrãs táteis ou estreitos; enquanto o editor tem o foco, o cabeçalho esconde-se
+  // e o ▶ da barra executa (e fecha o teclado). Os botões não tiram o foco ao editor (preventDefault no pointerdown/mousedown), por isso o teclado não se fecha.
   const TECLAS = [
+    { t: "▶", f: "exec", d: "Executar" },
     { t: "⇥", f: "tab", d: "Recuo (4 espaços)" }, { t: "⇤", f: "destab", d: "Tirar um recuo" }, { t: "↵", f: "enter", d: "Mudar de linha com recuo" },
     { t: ":" }, { t: "(", par: ")" }, { t: ")" }, { t: '"', par: '"' }, { t: "=" }, { t: "," }, { t: "[", par: "]" }, { t: "]" },
     { t: "+" }, { t: "-" }, { t: "*" }, { t: "/" }, { t: "**" }, { t: "<" }, { t: ">" }, { t: "==" }, { t: "!=" }, { t: "'", par: "'" },
@@ -1162,7 +1168,7 @@ ${body}
   const teclaTatil = matchMedia("(pointer: coarse)"), teclaEstreito = matchMedia("(max-width: 800px)");
   for (const k of TECLAS) {
     const b = document.createElement("button"); b.type = "button"; b.tabIndex = -1; b.textContent = k.t;
-    if (k.f) b.className = "esp";
+    if (k.f) b.className = k.f === "exec" ? "exec" : "esp";
     b.title = k.d || k.t; b.setAttribute("aria-label", k.d || k.t);
     b.addEventListener("pointerdown", e => e.preventDefault());
     b.addEventListener("mousedown", e => e.preventDefault());
@@ -1171,6 +1177,7 @@ ${body}
   }
   function tecla(k) {
     const cm = editor;
+    if (k.f === "exec") { cm.getInputField().blur(); document.body.classList.remove("escrever"); if (!aCorrer && !btnExec.disabled) executar(); return; }
     if (k.f === "tab") cm.somethingSelected() ? cm.indentSelection("add") : cm.replaceSelection("    ");
     else if (k.f === "destab") cm.indentSelection("subtract");
     else if (k.f === "enter") cm.execCommand("newlineAndIndent");
@@ -1185,18 +1192,13 @@ ${body}
     }
     cm.focus();
   }
-  function posTeclas() {
-    const vv = window.visualViewport;
-    teclasEl.style.bottom = vv ? Math.max(0, innerHeight - vv.height - vv.offsetTop) + "px" : "0px";
-  }
   let teclasTimer = null;
+  const modoEscrever = on => { document.body.classList.toggle("escrever", on); editor.refresh(); };
   editor.on("focus", () => {
     clearTimeout(teclasTimer);
-    if (!(teclaTatil.matches || teclaEstreito.matches)) return;
-    posTeclas(); teclasEl.classList.add("ver");
+    if (teclaTatil.matches || teclaEstreito.matches) { if (!document.body.classList.contains("escrever")) modoEscrever(true); }
   });
-  editor.on("blur", () => { teclasTimer = setTimeout(() => teclasEl.classList.remove("ver"), 150); });
-  if (window.visualViewport) { visualViewport.addEventListener("resize", posTeclas); visualViewport.addEventListener("scroll", posTeclas); }
+  editor.on("blur", () => { teclasTimer = setTimeout(() => { if (document.body.classList.contains("escrever")) modoEscrever(false); }, 200); });
   editor.on("change", (cm, ch) => {
     if (exemplo()) return;
     if (ch.origin === "paste" || ch.origin === "drop") {
@@ -1221,7 +1223,7 @@ ${body}
   }
   function abrirPrograma(i) {
     dados.atual = i; guardar(); mostrarLista();
-    editor.setValue(exemplo() ? EXEMPLO : dados.programas[i].codigo); editor.clearHistory(); editor.focus();
+    editor.setValue(exemplo() ? EXEMPLO : dados.programas[i].codigo); editor.clearHistory(); focarEditor();
     $("renomear").disabled = $("apagar").disabled = exemplo();
   }
   lista.onchange = () => abrirPrograma(+lista.value);
@@ -1329,8 +1331,8 @@ ${body}
     if (m.tipo === "pronto") {
       pronto = true; btnExec.disabled = false; btnExec.textContent = "▶ Executar";
       if (!aCorrer) setEstado(/Interrompido/.test(estado.textContent) ? "Interrompido. Pronto para executar outra vez."
+        : matchMedia("(max-width: 800px), (pointer: coarse)").matches ? (motor === "casio" ? "Pronto (MicroPython)." : "Pronto.")   // telemóvel: sem as dicas (2026-12-08)
         : motor === "casio" ? "Pronto (MicroPython 1.9.4, como na calculadora CASIO: só os módulos da calculadora). Ctrl+Enter executa."
-        : matchMedia("(max-width: 800px), (pointer: coarse)").matches ? "Pronto."   // telemóvel: sem as dicas do teclado (2026-12-08)
         : "Pronto. Ctrl+Enter executa; Ctrl+Espaço completa o nome; Ctrl+/ comenta as linhas selecionadas; Ctrl+L sobe a linha do cursor para perto do topo.");
     }
     else if (m.tipo === "falhou") { console.error("Pyodide:", m.t); setEstado("Não foi possível carregar o Python. Verifique a ligação à Internet e recarregue a página.", "erro"); }
@@ -1361,7 +1363,7 @@ ${body}
   function acabar(texto, classe) {
     clearTimeout(timerParar); fecharCampo();
     aCorrer = false; btnExec.hidden = false; btnParar.hidden = true;
-    setEstado(texto, classe); editor.focus();
+    setEstado(texto, classe); focarEditor();
     if (pdfPendente) { const p = pdfPendente; pdfPendente = null; escreverPDF(p.w, p.info); }
   }
   function parar() {
