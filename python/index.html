@@ -155,15 +155,19 @@
   #msg.ver { opacity: 1; }
   /* barra de símbolos do telemóvel (2026-12-08): fixa no topo da caixa do código, sempre à vista em ecrãs táteis ou estreitos
      (por cima do teclado do ecrã falhava no iPhone); enquanto se escreve, o cabeçalho esconde-se (body.escrever) */
-  #teclas { display: none; flex: 0 0 auto; gap: 5px; padding: 5px 6px;
+  #teclas { display: none; flex: 0 0 auto; gap: 4px; padding: 4px 5px;
             background: var(--panel); border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none;
             -webkit-overflow-scrolling: touch; touch-action: pan-x; }
   #teclas::-webkit-scrollbar { display: none; }
   @media (max-width: 800px), (pointer: coarse) { #teclas { display: flex; } }
   body.escrever header { display: none; }
+  /* telemóvel, à espera de um input(): só a saída (sem o código), com folga em baixo para o campo ficar acima do teclado */
+  body.pedir #editor-caixa, body.pedir #divisor { display: none; }
+  body.pedir main { grid-template-columns: 1fr !important; grid-template-rows: 1fr !important; }
+  body.pedir #saida { padding-bottom: 70vh; }
   #teclas button.exec { color: #fff; background: var(--accent); border-color: var(--accent); }
-  #teclas button { flex: 0 0 auto; min-width: 42px; height: 42px; padding: 0 10px; border-radius: 8px; color: var(--ink);
-                   background: var(--bg); border: 1px solid var(--line); font: 600 19px/1 "IBM Plex Mono", ui-monospace, monospace;
+  #teclas button { flex: 0 0 auto; min-width: 34px; height: 34px; padding: 0 7px; border-radius: 7px; color: var(--ink);
+                   background: var(--bg); border: 1px solid var(--line); font: 600 16px/1 "IBM Plex Mono", ui-monospace, monospace;
                    -webkit-user-select: none; user-select: none; }
   #teclas button.esp { color: var(--accent); }
   #teclas button:active { background: var(--accent); color: #fff; }
@@ -1392,18 +1396,33 @@ ${body}
     ok.addEventListener("pointerdown", e => e.preventDefault());
     linha.append(inp, ok); saida.appendChild(linha); campo = linha;
     setEstado("À espera de um valor (Enter para confirmar)…");
-    inp.focus(); saida.scrollTop = saida.scrollHeight;
+    if (ehTelemovel()) {
+      // o teclado do ecrã tapa a metade de baixo: o campo sobe para perto do topo da saída (2026-12-08)
+      clearTimeout(timerPedir); document.body.classList.add("pedir");
+      saida.scrollTop += linha.getBoundingClientRect().top - saida.getBoundingClientRect().top - 60;
+      setEstado("Toca no campo, escreve o valor e carrega em OK.");
+    } else saida.scrollTop = saida.scrollHeight;
+    inp.focus();
     ok.onclick = () => inp.onkeydown({ key: "Enter" });
     inp.onkeydown = e => {
       if (e.key !== "Enter" || campo !== linha) return;
       const b = new TextEncoder().encode(inp.value).slice(0, bytes.length);
       bytes.set(b); ctl[1] = b.length;
-      linha.textContent = msg + inp.value + "\n"; linha.className = ""; campo = null;
+      linha.textContent = msg + inp.value + "\n"; linha.className = ""; campo = null; sairPedir();
       setEstado("A executar…");
       Atomics.store(ctl, 0, 1); Atomics.notify(ctl, 0);
     };
   }
-  function fecharCampo() { if (campo) { campo.textContent = campo.firstChild.textContent + "\n"; campo.className = ""; campo = null; } }
+  // sai do modo «pedir» com um pequeno atraso: com vários input() seguidos, o código não pisca entre um e outro
+  let timerPedir = null;
+  function sairPedir() {
+    clearTimeout(timerPedir);
+    timerPedir = setTimeout(() => {
+      if (campo || !document.body.classList.contains("pedir")) return;
+      document.body.classList.remove("pedir"); editor.refresh(); saida.scrollTop = saida.scrollHeight;
+    }, 400);
+  }
+  function fecharCampo() { sairPedir(); if (campo) { campo.textContent = campo.firstChild.textContent + "\n"; campo.className = ""; campo = null; } }
 
   // mostra só a parte do erro que diz respeito ao programa do aluno
   function limparErro(msg) {
