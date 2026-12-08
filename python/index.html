@@ -125,7 +125,10 @@
   .cm-s-default .cm-string { color: var(--str); } .cm-s-default .cm-number { color: var(--num); } .cm-s-default .cm-comment { color: var(--com); }
   .cm-s-default .cm-par0 { color: var(--b0); } .cm-s-default .cm-par1 { color: var(--b1); } .cm-s-default .cm-par2 { color: var(--b2); }
   .cm-s-default .cm-operator, .cm-s-default .cm-variable, .cm-s-default .cm-variable-2, .cm-s-default .cm-property, .cm-s-default .cm-builtin, .cm-s-default .cm-punctuation { color: var(--cod); }
-  #saida-caixa { min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--panel); }
+  #saida-caixa { min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--panel); position: relative; }
+  /* campo invisível que abre o teclado do telemóvel logo no toque em ▶ (o iPhone só abre o teclado dentro de um toque) */
+  #ponte { position: absolute; top: 0; left: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; font-size: 16px; pointer-events: none; }
+  @media (pointer: coarse) { #saida .entrada { font-size: 16px; } }   /* com menos de 16 px o iPhone amplia a página */
   .barra { display: flex; align-items: center; gap: 8px; padding: 6px 14px; border-bottom: 1px solid var(--line);
            font-size: .88rem; color: var(--muted); }
   .barra button { color: var(--ink); border-color: var(--line); background: var(--bg); padding: 2px 10px; font-size: .85rem; }
@@ -268,6 +271,7 @@
   <div id="divisor" role="separator" aria-orientation="vertical" aria-label="Arrastar para mudar a largura do código e da saída" tabindex="0" title="Arrastar para mudar as larguras (duplo clique: metade/metade)"></div>
   <div id="saida-caixa">
     <div class="barra"><span id="estado">A carregar o Python (só demora da primeira vez)…</span><button id="saida-menos" title="Letra da saída mais pequena">A−</button><button id="saida-mais" title="Letra da saída maior; duplo clique num dos dois volta ao tamanho normal">A+</button><button id="limpar">Limpar</button></div>
+    <input id="ponte" tabindex="-1" aria-hidden="true" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" enterkeyhint="done">
     <pre id="saida"></pre>
     <div id="aviso">Os programas ficam guardados automaticamente <b>neste navegador</b>. Para os levar para outro computador, use «Descarregar».</div>
   </div>
@@ -630,6 +634,25 @@ plt.grid(alpha=0.3)
 plt.legend()
 plt.show()
 `;
+  // exemplos fixos, só de leitura, no topo da lista: atual = −1 é o primeiro, −2 o segundo… (2026-12-08: ângulo de dois vetores)
+  const EXEMPLOS = [
+    { nome: "exemplo.py", codigo: EXEMPLO },
+    { nome: "angulo-vetores.py", codigo: `# Ângulo de dois vetores do plano: agudo, reto ou obtuso?
+# Decide-se pelo sinal do produto escalar u . v
+u1 = float(input("u1 = "))
+u2 = float(input("u2 = "))
+v1 = float(input("v1 = "))
+v2 = float(input("v2 = "))
+pe = u1*v1 + u2*v2
+print("u . v =", pe)
+if pe > 0:
+    print("O ângulo é agudo")
+elif pe == 0:
+    print("O ângulo é reto")
+else:
+    print("O ângulo é obtuso")
+` },
+  ];
   const $ = id => document.getElementById(id);
 
   // ---------- modo claro/escuro ----------
@@ -654,7 +677,8 @@ plt.show()
   const velho = dados.programas.findIndex(p => p.nome === "exemplo.py" && p.codigo === EXEMPLO);
   if (velho >= 0) { dados.programas.splice(velho, 1); if (dados.atual >= velho) dados.atual--; }
   const exemplo = () => dados.atual < 0;
-  const nomeAtual = () => exemplo() ? "exemplo.py" : dados.programas[dados.atual].nome;
+  const exAtual = () => EXEMPLOS[-dados.atual - 1];
+  const nomeAtual = () => exemplo() ? exAtual().nome : dados.programas[dados.atual].nome;
   const guardar = () => { try { localStorage.setItem(CHAVE, JSON.stringify(dados)); } catch (e) {} };
   const nomeLivre = base => {
     const nomes = new Set(dados.programas.map(p => p.nome));
@@ -680,7 +704,7 @@ plt.show()
     } catch (e) {}
     history.replaceState(null, "", location.pathname);
   }
-  dados.atual = Math.min(Math.max(-1, dados.atual | 0), dados.programas.length - 1);
+  dados.atual = Math.min(Math.max(-EXEMPLOS.length, dados.atual | 0), dados.programas.length - 1);
 
   // Modo «python-colab»: o python do CodeMirror com as cores do Google Colab: palavras de controlo (if, for, return, import…)
   // a roxo, def/class/lambda/in/and/or/not/is/True/False/None a azul, funções chamadas (print, ordem(), x.append()) a
@@ -1222,12 +1246,12 @@ ${body}
 
   function mostrarLista() {
     lista.innerHTML = "";
-    lista.add(new Option("exemplo.py (só leitura)", -1, false, exemplo()));
+    EXEMPLOS.forEach((e, k) => lista.add(new Option(e.nome + " (só leitura)", -k - 1, false, dados.atual === -k - 1)));
     dados.programas.forEach((p, i) => lista.add(new Option(p.nome, i, false, i === dados.atual)));
   }
   function abrirPrograma(i) {
     dados.atual = i; guardar(); mostrarLista();
-    editor.setValue(exemplo() ? EXEMPLO : dados.programas[i].codigo); editor.clearHistory(); focarEditor();
+    editor.setValue(exemplo() ? exAtual().codigo : dados.programas[i].codigo); editor.clearHistory(); focarEditor();
     $("renomear").disabled = $("apagar").disabled = exemplo();
   }
   lista.onchange = () => abrirPrograma(+lista.value);
@@ -1355,6 +1379,9 @@ ${body}
   }
   function executar() {
     if (!pronto || aCorrer) return;
+    // telemóvel: se o programa pede valores, o teclado abre já, dentro deste toque, num campo invisível;
+    // depois o foco passa para o campo do input() e o teclado fica aberto (no iPhone não abriria sem toque) (2026-12-08)
+    if (ehTelemovel() && /\binput\s*\(/.test(editor.getValue())) $("ponte").focus();
     aCorrer = true; guardar();
     btnExec.hidden = true; btnParar.hidden = false;
     separador(); setEstado("A executar…"); tirarMarca(); telaAtual = null;
@@ -1366,6 +1393,7 @@ ${body}
   let codigoExecutado = null, pdfPendente = null;
   function acabar(texto, classe) {
     clearTimeout(timerParar); fecharCampo();
+    if (document.activeElement === $("ponte")) $("ponte").blur();   // fecha o teclado no fim
     aCorrer = false; btnExec.hidden = false; btnParar.hidden = true;
     setEstado(texto, classe); focarEditor();
     if (pdfPendente) { const p = pdfPendente; pdfPendente = null; escreverPDF(p.w, p.info); }
@@ -1400,14 +1428,16 @@ ${body}
       // o teclado do ecrã tapa a metade de baixo: o campo sobe para perto do topo da saída (2026-12-08)
       clearTimeout(timerPedir); document.body.classList.add("pedir");
       saida.scrollTop += linha.getBoundingClientRect().top - saida.getBoundingClientRect().top - 60;
-      setEstado("Toca no campo, escreve o valor e carrega em OK.");
+      setEstado("Escreve o valor e carrega em OK.");
     } else saida.scrollTop = saida.scrollHeight;
+    const ponte = $("ponte"); if (ponte.value) { inp.value = ponte.value; ponte.value = ""; }   // o que se escreveu antes de o campo aparecer
     inp.focus();
     ok.onclick = () => inp.onkeydown({ key: "Enter" });
     inp.onkeydown = e => {
       if (e.key !== "Enter" || campo !== linha) return;
       const b = new TextEncoder().encode(inp.value).slice(0, bytes.length);
       bytes.set(b); ctl[1] = b.length;
+      if (ehTelemovel()) $("ponte").focus();   // mantém o teclado aberto para o input() seguinte
       linha.textContent = msg + inp.value + "\n"; linha.className = ""; campo = null; sairPedir();
       setEstado("A executar…");
       Atomics.store(ctl, 0, 1); Atomics.notify(ctl, 0);
