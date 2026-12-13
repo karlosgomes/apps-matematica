@@ -1779,8 +1779,9 @@
     const exLab = "Exemplos:";
     const stepLab = "◀  Passo  ▶";
     return [
-      { w: bw("◀") + gap + bw("▶") + gap + bw("Tudo"), draw: (x, y, h) => {
+      { w: bw("↺") + gap + bw("◀") + gap + bw("▶") + gap + bw("Tudo"), draw: (x, y, h) => {
         const by = y + (h - bh) / 2;
+        button(x, by, bw("↺"), bh, "↺", false, "first", {}, C.muted, f, S.all || S.step > 1); x += bw("↺") + gap;   // volta ao passo 1
         button(x, by, bw("◀"), bh, "◀", false, "prev", {}, C.muted, f, S.all || S.step > 1); x += bw("◀") + gap;
         button(x, by, bw("▶"), bh, "▶", false, "next", {}, C.d, f, !S.all && S.step < NSTEPS()); x += bw("▶") + gap;
         button(x, by, bw("Tudo"), bh, "Tudo", S.all, "all", {}, C.muted, f);
@@ -1974,6 +1975,7 @@
     if (S.m === "aw" && h.kind === "addB") return edit(() => { AJ.b.push("Item " + (AJ.b.length + 1)); AJ.v.push([0, 0]); if (AJ.r) AJ.r.push([0, 0]); AJ.ex = null; AJ.tie = {}; });
     if (S.m === "aw" && h.kind === "delB") return edit(() => { AJ.b.pop(); AJ.v.pop(); if (AJ.r) AJ.r.pop(); AJ.ex = null; AJ.tie = {}; });
     if (h.kind === "theme") { setDark(!dark, true); buildInputs(); draw(); return; }
+    if (h.kind === "first") { S.step = 1; S.all = false; changed(); return; }
     if (h.kind === "next") { S.step = Math.min(NSTEPS(), S.step + 1); changed(); return; }
     if (h.kind === "prev") { if (S.all) S.all = false; else S.step = Math.max(1, S.step - 1); changed(); return; }
     if (h.kind === "all") { S.all = !S.all; changed(); return; }
@@ -1999,11 +2001,12 @@
     const h = hits.find(h => inRect(h.rect, e.clientX, e.clientY));
     cv.style.cursor = h ? "pointer" : "default";
   });
-  // teclado (fora das caixas): → / espaço = passo seguinte, ← = anterior, t = tudo
+  // teclado (fora das caixas): → / espaço = passo seguinte, ← = anterior, Home = passo 1, t = tudo
   window.addEventListener("keydown", e => {
     if (document.activeElement && document.activeElement.classList.contains("inp")) return;
     if (e.key === "ArrowRight" || e.key === " ") S.step = Math.min(NSTEPS(), S.step + 1), S.all = false;
     else if (e.key === "ArrowLeft") S.step = Math.max(1, S.step - 1), S.all = false;
+    else if (e.key === "Home") S.step = 1, S.all = false;
     else if (e.key === "t") S.all = !S.all;
     else return;
     e.preventDefault(); changed();
@@ -2134,6 +2137,8 @@
     buildInputs();
   }
   readHash();
+  // recarregar a página (F5) recomeça o exemplo no passo 1; um link com «passo=» aberto de novo continua a abrir nesse passo
+  try { if (performance.getEntriesByType("navigation")[0]?.type === "reload") { S.step = 1; S.all = false; } } catch (e) {}
   writeHash();
   window.addEventListener("hashchange", () => { readHash(); writeHash(); draw(); });
   window.addEventListener("resize", resize);
