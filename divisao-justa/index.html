@@ -394,7 +394,7 @@
     el.addEventListener("keydown", e => {   // ↑/↓ mudam o valor (Shift ×10)
       if (cls.includes("num") && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
         const x = parseNum(el.value);
-        if (isFinite(x)) { el.value = fmtIn(Math.max(0, x + (e.key === "ArrowUp" ? 1 : -1) * (e.shiftKey ? 10 : 1))); onInput(el); }
+        if (isFinite(x)) { const y = x + (e.key === "ArrowUp" ? 1 : -1) * (e.shiftKey ? 10 : 1); el.value = fmtIn(cls.includes("neg") ? y : Math.max(0, y)); onInput(el); }
         e.preventDefault();
       }
     });
@@ -565,7 +565,7 @@
     const aw = S.m === "aw", mk = S.m === "mk";
     const ct = isC(S.m);
     R = ct ? computeCT() : mk ? computeMK() : aw ? computeAW() : compute();
-    S.step = clamp(S.step, 1, NSTEPS());
+    if (!(R && R.err)) S.step = clamp(S.step, 1, NSTEPS());   // com um erro (p. ex. uma caixa a meio de ser escrita) não se perde o passo
     topBar(fs);
     if (ct) { inputsCT(L.IN, fs); tableCT(L.T, fs); }
     else if (mk) { inputsMK(L.IN, fs); tableMK(L.T, fs); }
@@ -1429,10 +1429,10 @@
       IN.v.push(CT.j.map((_, p) => num(CT.v[p][k], y => CT.v[p][k] = y, `Valor da zona ${z.n} para ${CT.j[p]}`)));
     });
     IN.u = mkInput("nome unidade", CT.u, el => { CT.u = el.value.trim(); changed(false); }, "Unidade dos valores");
-    if (bolo()) IN.z0 = mkInput("num", fmtIn(CT.z0 || 0), el => { const y = parseNum(el.value); if (isFinite(y)) CT.z0 = y; el.classList.toggle("bad", !isFinite(y)); changed(); }, "Ângulo onde começa a 1.ª zona", "decimal");
+    if (bolo()) IN.z0 = mkInput("num neg", fmtIn(CT.z0 || 0), el => { const y = parseNum(el.value); if (isFinite(y)) CT.z0 = y; el.classList.toggle("bad", !isFinite(y)); changed(); }, "Ângulo onde começa a 1.ª zona", "decimal");
     if (!bolo()) IN.lu = mkInput("nome unidade", CT.lu, el => { CT.lu = el.value.trim() || "cm"; changed(false); }, "Unidade de comprimento");
-    if (S.m === "cval") IN.p = [0, 1].map(i => mkInput("num", fmtIn(CT.p[i]), el => { const y = parseNum(el.value); CT.p[i] = y; el.classList.toggle("bad", !isFinite(y)); changed(); }, i ? "Fim do pedaço" : "Início do pedaço", "decimal"));
-    else if (bolo()) IN.c0 = mkInput("num", fmtIn(CT.c0), el => { const y = parseNum(el.value); if (isFinite(y)) CT.c0 = y; el.classList.toggle("bad", !isFinite(y)); changed(); }, "Ângulo onde começam os cortes", "decimal");
+    if (S.m === "cval") IN.p = [0, 1].map(i => mkInput("num neg", fmtIn(CT.p[i]), el => { const y = parseNum(el.value); CT.p[i] = y; el.classList.toggle("bad", !isFinite(y)); changed(); }, i ? "Fim do pedaço" : "Início do pedaço", "decimal"));
+    else if (bolo()) IN.c0 = mkInput("num neg", fmtIn(CT.c0), el => { const y = parseNum(el.value); if (isFinite(y)) CT.c0 = y; el.classList.toggle("bad", !isFinite(y)); changed(); }, "Ângulo onde começam os cortes", "decimal");
   }
   function inputsCT(b, fs) {
     const c = panel(b, fs, "O item e o sistema de valores de cada um");
