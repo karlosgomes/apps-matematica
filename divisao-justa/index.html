@@ -1150,7 +1150,7 @@
       { label: "O bolo do Jacinto", f: "bolo", z: [zc("chocolate", 180, CH), zc("baunilha", 180, BA)], j: ["Jacinto"], v: [[18, 6]], u: "€", p: [60, 240] },
       { label: "A mousse da Angelina", f: "bolo", z: [zc("chocolate", 180, CH), zc("framboesa", 180, FR)], j: ["Angelina"], v: [[18, 6]], u: "€", p: [240, 300] },
       { label: "As fatias do Fred (S3)", f: "bolo", z: [zc("morango", 180, MO), zc("baunilha", 180, BA)], j: ["Fred"], v: [[3, 6]], u: "€", p: [150, 220] },
-      { label: "O anfiteatro (Exame 2021)", f: "bolo", z: [zc("Este", 90, BR), zc("Oeste", 180, CI), zc("Este", 90, BR)], j: ["Receita"], v: [[40, 20, 40]], u: "%", p: [230, 290] },
+      { label: "O anfiteatro (Exame 2021)", f: "bolo", z: [zc("Este", 180, BR), zc("Oeste", 180, CI)], z0: -90, j: ["Receita"], v: [[80, 20]], u: "%", p: [230, 290] },
       { label: "A ilha (Exame 2018)", f: "bolo", z: [zc("norte", 180, CI), zc("sul", 180, BR)], j: ["Bruno"], v: [[90000, 180000]], u: "PRC", p: [285, 30] },
       { label: "O centro comercial (Exame 2019)", f: "faixa", z: [zc("E1", 10, "#e5e7eb"), zc("E2", 12, CI), zc("E3", 8, "#e5e7eb")], j: ["Cristina"], v: [[660, 660, 330]], u: "€", lu: "m", p: [0, 18] },
       { label: "O parque municipal (Exame 2020)", f: "faixa", z: [zc("Zona A", 2700, "#dcfce7"), zc("Zona B", 900, "#bbf7d0")], j: ["Paula"], v: [[9, 27]], u: "h", lu: "m", p: [0, 2800] },
@@ -1185,17 +1185,18 @@
   function setCT(m, i) {
     const e = CEX[m][i];
     CTS[m] = { ex: i, f: e.f, z: e.z.map(z => ({ ...z })), j: [...e.j], v: e.v.map(r => [...r]), u: e.u || "€", lu: e.lu || "cm",
-      c0: e.c0 || 0, d: e.d || 0, sel: e.sel ?? 2, d1: e.d1 ?? 0, p: e.p ? [...e.p] : [0, e.f === "bolo" ? 90 : 1], esc: 0 };
+      c0: e.c0 || 0, z0: e.z0 || 0, d: e.d || 0, sel: e.sel ?? 2, d1: e.d1 ?? 0, p: e.p ? [...e.p] : [0, e.f === "bolo" ? 90 : 1], esc: 0 };
     if (S.m === m) CT = CTS[m];
   }
   const ctT = () => CT.z.reduce((a, z) => a + (z.s > 0 ? z.s : 0), 0);
   const bolo = () => CT.f === "bolo";
   const c0 = () => bolo() && S.m !== "cval" ? (((CT.c0 % 360) + 360) % 360) : 0;
+  const z0 = () => bolo() && isFinite(CT.z0) ? (((CT.z0 % 360) + 360) % 360) : 0;   // ângulo onde começa a 1.ª zona (só no bolo)
   const EPS = 1e-9;
 
   // segmentos do item em coordenadas u, com a zona de cada um
   function ctSegs() {
-    const T = ctT(), o = c0(), segs = [];
+    const T = ctT(), o = c0() - z0(), segs = [];
     let a = 0;
     CT.z.forEach((z, k) => {
       const s0 = a; a += z.s;
@@ -1428,6 +1429,7 @@
       IN.v.push(CT.j.map((_, p) => num(CT.v[p][k], y => CT.v[p][k] = y, `Valor da zona ${z.n} para ${CT.j[p]}`)));
     });
     IN.u = mkInput("nome unidade", CT.u, el => { CT.u = el.value.trim(); changed(false); }, "Unidade dos valores");
+    if (bolo()) IN.z0 = mkInput("num", fmtIn(CT.z0 || 0), el => { const y = parseNum(el.value); if (isFinite(y)) CT.z0 = y; el.classList.toggle("bad", !isFinite(y)); changed(); }, "Ângulo onde começa a 1.ª zona", "decimal");
     if (!bolo()) IN.lu = mkInput("nome unidade", CT.lu, el => { CT.lu = el.value.trim() || "cm"; changed(false); }, "Unidade de comprimento");
     if (S.m === "cval") IN.p = [0, 1].map(i => mkInput("num", fmtIn(CT.p[i]), el => { const y = parseNum(el.value); CT.p[i] = y; el.classList.toggle("bad", !isFinite(y)); changed(); }, i ? "Fim do pedaço" : "Início do pedaço", "decimal"));
     else if (bolo()) IN.c0 = mkInput("num", fmtIn(CT.c0), el => { const y = parseNum(el.value); if (isFinite(y)) CT.c0 = y; el.classList.toggle("bad", !isFinite(y)); changed(); }, "Ângulo onde começam os cortes", "decimal");
@@ -1448,6 +1450,11 @@
     const swW = 1.1 * fs, nameW = Math.min(7.5 * fs, c.w * 0.3), sizeW = 3.6 * fs;
     const vx = c.x + swW + nameW + sizeW + 0.6 * fs, cw = Math.min(5.5 * fs, (c.x + c.w - vx) / N);
     textFit(bolo() ? "graus" : CT.lu, c.x + swW + nameW + 0.2 * fs + sizeW / 2, y + ih / 2, f, sizeW, C.muted, "center", FONT, 700);
+    if (bolo()) {   // a 1.ª zona começa em … graus (permite zonas que passam pelo 0°, p. ex. de −90° a 90°)
+      const zw = Math.min(3.2 * fs, nameW * 0.45), lx = c.x + swW + nameW - 0.2 * fs - zw;
+      textFit("a partir de", lx - 0.3 * fs, y + ih / 2, f, lx - c.x - 0.3 * fs, C.muted, "right");
+      place(IN.z0, { x: lx, y, w: zw, h: ih }, px);
+    }
     CT.j.forEach((_, p) => { place(IN.j[p], { x: vx + p * cw + 0.1 * fs, y, w: cw - 0.2 * fs, h: ih }, px); IN.j[p].style.color = C.L[p]; });
     y += rh;
     CT.z.forEach((z, k) => {
@@ -1505,7 +1512,7 @@
       const off = vista.length > 1 ? 0.35 * fs : 0;
       const arcPath = (ox, oy, r, a0, a1) => { ctx.beginPath(); ctx.moveTo(ox, oy); ctx.arc(ox, oy, r, -a0 * Math.PI / 180, -a1 * Math.PI / 180, true); ctx.closePath(); };
       // zonas
-      let a = 0;
+      let a = z0();
       CT.z.forEach(z => { arcPath(cx, cy, rad, a, a + z.s); ctx.fillStyle = z.c; ctx.fill(); a += z.s; });
       ctx.lineWidth = 1.5; ctx.strokeStyle = C.line; ctx.beginPath(); ctx.arc(cx, cy, rad, 0, 2 * Math.PI); ctx.stroke();
       // pedaços (afastados do centro, cada intervalo pela sua bissetriz)
@@ -1518,7 +1525,7 @@
         ctx.setLineDash(v.dash ? [6, 5] : []); ctx.stroke(); ctx.setLineDash([]);
       }));
       // nomes das zonas
-      a = 0;
+      a = z0();
       CT.z.forEach(z => {
         const m = (a + z.s / 2) * Math.PI / 180; a += z.s;
         if (z.s < 25 || rad < 3 * fs) return;
@@ -2016,7 +2023,7 @@
   function writeHash() {
     if (isC(S.m)) {
       const nx = x => isFinite(x) ? String(+(+x).toFixed(4)) : "";
-      const p = ["m=" + S.m, "f=" + CT.f, "z=" + CT.z.map(z => `${z.n}:${nx(z.s)}:${z.c.slice(1)}`).join(";"), "j=" + CT.j.join(";"),
+      const p = ["m=" + S.m, "f=" + CT.f, "z=" + CT.z.map(z => `${z.n}:${nx(z.s)}:${z.c.slice(1)}`).join(";"), "j=" + CT.j.join(";"), ...(bolo() && CT.z0 ? ["z0=" + nx(CT.z0)] : []),
         "v=" + CT.v.map(r => r.map(nx).join(",")).join(";"), "u=" + CT.u, "passo=" + S.step];
       if (!bolo()) p.push("lu=" + CT.lu);
       if (bolo() && S.m !== "cval") p.push("c0=" + nx(CT.c0));
@@ -2071,9 +2078,9 @@
         if (z.length >= 1 && z.length <= 6 && j.length >= 1 && j.length <= MAXJ && v.length === j.length && v.every(r => r.length === z.length)) {
           setCT(m, 0);
           Object.assign(CTS[m], { ex: null, f: hp.get("f") === "faixa" ? "faixa" : "bolo", z, j, v, u: hp.get("u") ?? "€", lu: hp.get("lu") || "cm",
-            c0: parseNum(hp.get("c0") || "0") || 0, d: +hp.get("d") || 0, sel: hp.has("sel") ? +hp.get("sel") : 2, d1: +hp.get("d1") || 0,
+            c0: parseNum(hp.get("c0") || "0") || 0, z0: parseNum(hp.get("z0") || "0") || 0, d: +hp.get("d") || 0, sel: hp.has("sel") ? +hp.get("sel") : 2, d1: +hp.get("d1") || 0,
             p: hp.has("p") ? hp.get("p").split(",").map(parseNum) : [0, 90] });
-          const e = CEX[m].findIndex(x => JSON.stringify([x.j, x.v, x.z.map(q => [q.n, q.s])]) === JSON.stringify([j, v, z.map(q => [q.n, q.s])]));
+          const e = CEX[m].findIndex(x => JSON.stringify([x.j, x.v, x.z.map(q => [q.n, q.s]), x.z0 || 0]) === JSON.stringify([j, v, z.map(q => [q.n, q.s]), CTS[m].z0]));
           if (e >= 0) CTS[m].ex = e;
         } else setCT(m, 0);
       }
