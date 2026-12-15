@@ -87,7 +87,7 @@ let desenhada = "";
 function desenhar() {
   if (!SES) return;
   const e = SES.estado, p = SES.pergunta;
-  if (!e || !p || e.fase === "espera") { mostrar("espera"); $("espera").textContent = "Já entraste. Espera pela próxima questão."; desenhada = ""; return; }
+  if (!e || !p || e.fase === "espera") { mostrar("espera"); $("espera").textContent = "Já entraste. A questão aparece aqui quando o professor abrir a votação."; desenhada = ""; return; }
   mostrar("pergunta");
   if (desenhada !== e.ch) {   // enunciado só muda com a questão
     desenhada = e.ch; $("nome").textContent = p.nome + (e.ronda > 1 ? " · segunda votação" : "");
