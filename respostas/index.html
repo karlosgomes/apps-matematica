@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link href="https://karlosgomes.github.io/weblog/Homem_Guitarra_CG.png" rel="icon" type="image/png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=IBM+Plex+Mono:wght@600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<link rel="stylesheet" href="comum.css">
+<!-- GoatCounter: só a visita, sem cookies; não regista cliques, para não seguir as respostas -->
+<script data-goatcounter="https://karlosgomes.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
+<title>Responder · Respostas em direto</title>
+<style>
+  main { max-width:620px; margin:0 auto; padding:14px 16px 40px; font-size:1.08rem; }
+  header { display:flex; align-items:center; gap:10px; max-width:620px; margin:0 auto; padding:10px 16px 0; }
+  header b { flex:1; }
+  #entrar { text-align:center; margin-top:12vh; }
+  #cod { width:7ch; font:600 2rem "IBM Plex Mono", monospace; text-align:center; letter-spacing:.1em; }
+  #espera { text-align:center; margin-top:18vh; font-size:1.25rem; }
+  .fig { margin:8px auto 14px; max-height:38vh; }
+  .grupo { margin:14px 0; }
+  .grupo h3 { margin:0 0 6px; font-size:1rem; }
+  .op { display:flex; align-items:center; gap:14px; width:100%; min-height:58px; margin:8px 0; text-align:left; font-weight:400; font-size:1.1rem; }
+  .op .l { flex:none; width:2.1em; height:2.1em; border-radius:50%; border:2px solid var(--line); display:grid; place-items:center; font-weight:700; }
+  .op[aria-pressed="true"] { border-color:var(--azul); background:var(--soft); }
+  .op[aria-pressed="true"] .l { background:var(--azul); border-color:var(--azul); color:var(--bg); }
+  .op:disabled { opacity:1; }
+  .op.certa { border-color:var(--ok); } .op.certa .l { background:var(--ok); border-color:var(--ok); color:var(--bg); }
+  .op.errada { border-color:var(--mau); } .op.errada .l { background:var(--mau); border-color:var(--mau); color:var(--bg); }
+  .curto { display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; } .curto .op { margin:0; gap:8px; padding:.3em .5em; }
+  #estado { position:sticky; bottom:0; background:var(--bg); border-top:2px solid var(--line); padding:12px 0; font-weight:700; text-align:center; }
+</style>
+</head>
+<body>
+<header><b>Respostas em direto</b><button id="tema" type="button" aria-label="Modo claro ou escuro">☾</button></header>
+<main>
+  <form id="entrar">
+    <p><label for="cod">Código que está no ecrã</label></p>
+    <p><input id="cod" inputmode="numeric" maxlength="5" autocomplete="off"></p>
+    <p><button class="forte" type="submit">Entrar</button></p>
+    <p id="msg" role="status">As respostas são anónimas.</p>
+  </form>
+  <div id="espera" role="status" hidden></div>
+  <div id="pergunta" hidden><h2 id="nome"></h2><div class="texto" id="texto"></div><div id="fig"></div><div id="opcoes"></div><div id="estado" role="status"></div></div>
+</main>
+<script type="module">
+import { $, el, tex, paragrafos, figura, tema, ligar, configurado } from "./comum.js";
+tema($("tema"));
+let FB = null, EU = null, COD = null, SES = null, ESC = {}, GRAVADA = {}, parar = [];
+const msg = (t, erro) => { $("msg").textContent = t; $("msg").className = erro ? "erro" : ""; };
+const mostrar = id => ["entrar", "espera", "pergunta"].forEach(x => $(x).hidden = x !== id);
+
+async function entrar(cod) {
+  if (!configurado) return msg("A app ainda não está configurada.", true);
+  if (!/^\d{5}$/.test(cod)) return msg("O código tem 5 algarismos.", true);
+  msg("A ligar…");
+  try {
+    FB ||= await ligar("aluno");
+    EU = FB.auth.currentUser || (await FB.m.signInAnonymously(FB.auth)).user;
+    if (!(await FB.m.get(FB.r("sessoes/" + cod))).exists()) return msg("Não há nenhuma sessão com esse código.", true);
+  } catch (e) { console.error(e); return msg("Não foi possível ligar. Tenta outra vez.", true); }
+  COD = cod; history.replaceState(null, "", location.pathname + location.search + "#" + cod);
+  const { m, r } = FB, eu = r(`presentes/${cod}/${EU.uid}`);
+  parar.push(m.onValue(r(".info/connected"), s => { if (s.val()) m.onDisconnect(eu).remove().then(() => m.set(eu, true)).catch(() => {}); }));
+  parar.push(m.onValue(r("sessoes/" + cod), s => s.exists() ? receber(s.val()) : terminar()));
+}
+async function terminar() {
+  parar.forEach(f => f()); parar = []; COD = SES = null; ESC = {}; GRAVADA = {};
+  mostrar("espera"); $("espera").textContent = "A sessão terminou. Obrigado!";
+  history.replaceState(null, "", location.pathname + location.search);
+  try { await EU.delete(); } catch (e) {}   // apaga também a conta anónima
+  EU = null;
+}
+async function receber(d) {
+  SES = d;
+  const ch = d.estado && d.estado.ch;
+  if (ch && !(ch in GRAVADA)) {   // recarregou a página: vai buscar a sua resposta
+    GRAVADA[ch] = null;
+    try { const v = (await FB.m.get(FB.r(`respostas/${COD}/${ch}/${EU.uid}`))).val(); if (v && !GRAVADA[ch]) { GRAVADA[ch] = v; ESC[ch] = [...v]; } } catch (e) {}
+  }
+  desenhar();
+}
+let desenhada = "";
+function desenhar() {
+  if (!SES) return;
+  const e = SES.estado, p = SES.pergunta;
+  if (!e || !p || e.fase === "espera") { mostrar("espera"); $("espera").textContent = "Já entraste. Espera pela próxima questão."; desenhada = ""; return; }
+  mostrar("pergunta");
+  if (desenhada !== e.ch) {   // enunciado só muda com a questão
+    desenhada = e.ch; $("nome").textContent = p.nome + (e.ronda > 1 ? " · segunda votação" : "");
+    $("texto").innerHTML = paragrafos(p.texto); $("fig").replaceChildren(...[figura(p.fig)].filter(Boolean)); scrollTo(0, 0);
+  }
+  const esc = ESC[e.ch] || [], aberta = e.fase === "aberta", certa = e.fase === "revelada" ? e.certa : null;
+  const foco = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.op : null;
+  $("opcoes").replaceChildren(...p.grupos.map((g, i) => el("div", { className: "grupo" }, g.rot ? el("h3", { innerHTML: tex(g.rot) }) : null,
+    el("div", { className: p.grupos.length > 1 && i < 3 ? "curto" : "" }, ...Object.entries(g.opcoes).map(([l, t]) => {
+      const b = el("button", { type: "button", className: "op" + (certa ? (certa[i] === l ? " certa" : esc[i] === l ? " errada" : "") : ""), disabled: !aberta, onclick: () => escolher(i, l) },
+        el("span", { className: "l", textContent: l }), el("span", { innerHTML: tex(t) }));
+      b.setAttribute("aria-pressed", esc[i] === l); b.dataset.op = i + l; return b;
+    })))));
+  if (foco) { const b = document.querySelector(`[data-op="${foco}"]`); if (b) b.focus(); }
+  const g = GRAVADA[e.ch], n = p.grupos.length, faltam = n - esc.filter(Boolean).length;
+  $("estado").textContent = aberta ? (n > 1 && faltam ? `Falta${faltam > 1 ? "m" : ""} ${faltam} escolha${faltam > 1 ? "s" : ""}.` : !faltam && g === esc.join("") ? "Resposta enviada ✓ Podes mudá-la até a votação fechar." : faltam ? "Escolhe uma opção." : "A enviar…")
+    : certa ? (!g ? "Não respondeste a esta questão." : n === 1 ? (g === certa ? "Acertaste ✓" : "Não é essa. A certa está a verde.") : (c => `${c} ${c === 1 ? "certa" : "certas"} em ${n}.`)([...g].filter((x, i) => x === certa[i]).length))
+    : g ? "Votação fechada. Olha para o ecrã." : "Votação fechada sem a tua resposta.";
+}
+function escolher(i, l) {
+  const ch = SES.estado.ch, n = SES.pergunta.grupos.length, a = ESC[ch] ||= [];
+  a[i] = l; desenhar();
+  if (a.filter(Boolean).length < n) return;
+  const v = a.join("");
+  FB.m.set(FB.r(`respostas/${COD}/${ch}/${EU.uid}`), v).then(() => { GRAVADA[ch] = v; desenhar(); })
+    .catch(() => { ESC[ch] = GRAVADA[ch] ? [...GRAVADA[ch]] : []; desenhar(); });   // fechou entretanto: volta à que ficou gravada
+}
+$("entrar").onsubmit = e => { e.preventDefault(); entrar($("cod").value.trim()); };
+const h = location.hash.slice(1);
+if (/^\d{5}$/.test(h)) { $("cod").value = h; entrar(h); }
+</script>
+</body>
+</html>

@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link href="https://karlosgomes.github.io/weblog/Homem_Guitarra_CG.png" rel="icon" type="image/png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=IBM+Plex+Mono:wght@600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<link rel="stylesheet" href="comum.css">
+<!-- GoatCounter: só a visita, sem cookies; não regista cliques, para não seguir as respostas -->
+<script data-goatcounter="https://karlosgomes.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
+<title>Professor · Respostas em direto</title>
+<style>
+  body { font-size:clamp(16px, 1.45vw, 28px); min-height:100vh; display:flex; flex-direction:column; }
+  header { display:flex; align-items:center; gap:.5em; flex-wrap:wrap; padding:.5em 1em; border-bottom:2px solid var(--line); }
+  header b { flex:1; } header button { font-size:.8em; }
+  main { flex:1; padding:.8em 1.2em; width:100%; max-width:1700px; margin:0 auto; }
+  .centro { max-width:34em; margin:6vh auto; } .centro label { display:block; margin:.7em 0; } .centro input:not([type=file]) { width:100%; }
+  #sala { text-align:center; } #sala .qr { display:inline-block; background:#fff; padding:.6em; border-radius:10px; } #sala svg { display:block; width:min(46vh, 80vw); height:auto; }
+  #sala .cod { font:600 3.2em/1.2 "IBM Plex Mono", monospace; letter-spacing:.12em; }
+  #quest { display:grid; grid-template-columns:minmax(0, 5fr) minmax(0, 6fr); gap:1.6em; align-items:start; }
+  #quest h2 { margin:0 0 .4em; font-size:1.25em; } .fig { max-height:40vh; width:auto; min-width:40%; }
+  #opcoes.multi { display:grid; grid-template-columns:1fr 1fr; gap:.4em 1.2em; } #opcoes h3 { margin:0 0 .2em; font-size:1em; }
+  .op { display:grid; grid-template-columns:2.2em minmax(0, 1fr) auto; gap:.1em .6em; align-items:center; padding:.4em .5em; border:2px solid transparent; border-radius:10px; }
+  .op .l { width:1.9em; height:1.9em; border-radius:50%; border:2px solid var(--line); display:grid; place-items:center; font-weight:700; }
+  .op .v { font-weight:700; text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; } .op .v small { color:var(--muted); font-weight:400; }
+  .op .barras { grid-column:2 / -1; } .op .barras div { height:.7em; min-width:2px; background:var(--azul); border-radius:0 4px 4px 0; transition:width .5s; } .op .barras div.antes { height:.4em; background:var(--palido); margin-bottom:2px; }
+  .op.certa { border-color:var(--ok); } .op.certa .l { background:var(--ok); border-color:var(--ok); color:var(--bg); } .op.certa .barras div:not(.antes) { background:var(--ok); }
+  .op .erro-nota { grid-column:2 / -1; font-size:.82em; color:var(--muted); } .op input { width:4em; padding:.1em .3em; text-align:right; }
+  /* questão com vários espaços: mais compacta, para caber toda no projetor */
+  #opcoes.multi { font-size:.8em; gap:.2em 1.2em; } .multi .op { padding:.1em .4em; gap:0 .5em; } .multi .op .l { width:1.6em; height:1.6em; }
+  .multi .op .barras div { height:.45em; } .multi .op .barras div.antes { height:.25em; margin-bottom:1px; } .multi .op .erro-nota { line-height:1.25; }
+  footer { position:sticky; bottom:0; background:var(--bg); border-top:2px solid var(--line); display:flex; align-items:center; gap:.6em; flex-wrap:wrap; padding:.6em 1.2em; }
+  #cont { flex:1; font-weight:700; } #cont span { font-size:1.4em; }
+  @media (max-width:800px) { #quest { grid-template-columns:1fr; } #opcoes.multi { grid-template-columns:1fr; } }
+  @media (prefers-reduced-motion:reduce) { .op .barras div { transition:none; } }
+</style>
+</head>
+<body>
+<header><b id="titulo">Respostas em direto</b>
+  <span id="b-sessao" hidden><button id="b-sala" type="button">Código QR</button> <button id="b-mao" type="button" aria-pressed="false">✋ Contar à mão</button> <button id="b-fim" type="button">Terminar e apagar</button></span>
+  <button id="b-sair" type="button" hidden>Sair</button><button id="tema" type="button" aria-label="Modo claro ou escuro">☾</button></header>
+<main>
+  <form id="login" class="centro" hidden><h2>Entrada do professor</h2>
+    <label>Email <input id="email" type="email" autocomplete="username" required></label><label>Palavra-passe <input id="senha" type="password" autocomplete="current-password" required></label>
+    <button class="forte" type="submit">Entrar</button></form>
+  <div id="preparar" class="centro" hidden><h2>Preparar a sessão</h2>
+    <p id="conj"></p>
+    <p><label>Abrir um ficheiro de questões (.json) <input id="ficheiro" type="file" accept=".json,application/json"></label></p>
+    <p class="nota">As questões e a chave ficam guardadas na tua conta. Os alunos só recebem cada questão quando a abres, sem a chave.</p>
+    <p><button id="b-criar" class="forte" type="button" disabled>Começar sessão</button></p></div>
+  <div id="sala" hidden><p>Lê o código com o telemóvel, ou abre <b id="url"></b></p><div class="qr" id="qr"></div><div class="cod" id="cod"></div><p><b id="lig">0</b> na sessão</p></div>
+  <div id="quest" hidden><div><h2 id="nome"></h2><div class="texto" id="texto"></div><div id="fig"></div></div><div id="opcoes"></div></div>
+  <p id="msg" class="centro" role="status" style="margin:1em auto"></p>
+</main>
+<footer hidden id="pe"><button id="b-ant" type="button" aria-label="Questão anterior">◀</button><button id="b-seg" type="button" aria-label="Questão seguinte">▶</button>
+  <div id="cont" role="status"></div><button id="b-2" type="button"></button><button id="b-1" type="button" class="forte"></button></footer>
+<script type="module">
+import { $, el, tex, paragrafos, figura, tema, ligar, configurado } from "./comum.js";
+import qrcode from "./lib/qrcode.mjs";
+tema($("tema"));
+let FB, EU, CONJ = null, COD = null, SES = null, RESP = {}, LIG = 0, SALA = false, MAO = false, MANUAL = {}, parar = [];
+const msg = (t = "", erro) => { $("msg").textContent = t; $("msg").className = "centro" + (erro ? " erro" : ""); };
+const falhou = e => { console.error(e); msg("O Firebase recusou ou não respondeu. Vê a ligação e tenta outra vez.", true); };
+const guardado = { get cod() { try { return localStorage.getItem("respostas-sessao"); } catch (e) { return null; } }, set cod(v) { try { v ? localStorage.setItem("respostas-sessao", v) : localStorage.removeItem("respostas-sessao"); } catch (e) {} } };
+
+// ---------- entrada ----------
+async function iniciar() {
+  if (!configurado) return msg("A app ainda não está configurada (firebase-config.js).", true);
+  FB = await ligar("professor"); EU = FB.utilizador;
+  EU ? entrou() : $("login").hidden = false;
+}
+$("login").onsubmit = async e => {
+  e.preventDefault(); msg("A entrar…");
+  try { EU = (await FB.m.signInWithEmailAndPassword(FB.auth, $("email").value.trim(), $("senha").value)).user; $("senha").value = ""; entrou(); }
+  catch (x) { msg(/network/.test(x.code) ? "Sem ligação ao servidor." : "Email ou palavra-passe errados.", true); }
+};
+async function entrou() {
+  $("login").hidden = true; $("b-sair").hidden = false; msg();
+  try {
+    if ((await FB.m.get(FB.r("professores/" + EU.uid))).val() !== true) return msg(`Esta conta ainda não está autorizada. Na consola do Firebase, em Realtime Database → Data, cria professores / ${EU.uid} com o valor true.`, true);
+    CONJ = (await FB.m.get(FB.r(`conjuntos/${EU.uid}/atual`))).val();
+    const c = guardado.cod, s = c && (await FB.m.get(FB.r("sessoes/" + c))).val();
+    if (s && s.prof === EU.uid && CONJ) return abrirSessao(c);
+    guardado.cod = null; preparar();
+  } catch (e) { falhou(e); }
+}
+$("b-sair").onclick = async () => { await FB.m.signOut(FB.auth); location.reload(); };
+
+// ---------- questões ----------
+function preparar() {
+  $("preparar").hidden = false; $("b-criar").disabled = !CONJ;
+  $("conj").textContent = CONJ ? `${CONJ.titulo}: ${CONJ.perguntas.map(p => p.nome).join(", ")}.` : "Ainda não há questões guardadas.";
+}
+function validar(c) {
+  if (!c || c.formato !== "respostas-em-direto/1" || !Array.isArray(c.perguntas) || !c.perguntas.length) return false;
+  return c.perguntas.every(p => /^\w{1,12}$/.test(p.id) && p.nome && Array.isArray(p.grupos) && String(p.certa).length === p.grupos.length && p.grupos.every((g, i) => p.certa[i] in g.opcoes));
+}
+$("ficheiro").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  let c; try { c = JSON.parse(await f.text()); } catch (x) {}
+  if (!validar(c)) return msg("Este ficheiro não é um conjunto de questões válido.", true);
+  try { await FB.m.set(FB.r(`conjuntos/${EU.uid}/atual`), c); CONJ = c; msg("Questões guardadas."); preparar(); } catch (x) { falhou(x); }
+};
+$("b-criar").onclick = async () => {
+  const { m, r } = FB;
+  try {
+    let c; do c = String(10000 + crypto.getRandomValues(new Uint32Array(1))[0] % 90000); while ((await m.get(r("sessoes/" + c))).exists());
+    await m.set(r("sessoes/" + c), { prof: EU.uid, criada: m.serverTimestamp(), i: 0 });
+    guardado.cod = c; SALA = true; msg(); abrirSessao(c);
+  } catch (e) { falhou(e); }
+};
+
+// ---------- sessão ----------
+function abrirSessao(c) {
+  COD = c; $("preparar").hidden = true; $("b-sessao").hidden = $("pe").hidden = false; $("b-sair").hidden = true; $("titulo").textContent = CONJ.titulo;
+  const u = new URL("./", location.href); u.search = new URLSearchParams(location.search).has("emulador") ? "?emulador" : ""; u.hash = c;
+  const q = qrcode(0, "M"); q.addData(u.href); q.make(); $("qr").innerHTML = q.createSvgTag({ cellSize: 6, margin: 24, scalable: true });
+  $("url").textContent = (u.host + u.pathname).replace(/\/$/, ""); $("cod").textContent = c;
+  const { m, r } = FB;
+  parar = [m.onValue(r("sessoes/" + c), s => { SES = s.val(); if (SES) desenhar(); }, falhou),
+    m.onValue(r("respostas/" + c), s => { RESP = s.val() || {}; if (SES) desenhar(); }, falhou),
+    m.onValue(r("presentes/" + c), s => { LIG = s.size; $("lig").textContent = LIG; if (SES) desenhar(); }, falhou)];
+}
+const perg = () => CONJ.perguntas[SES.i || 0];
+// estado da questão atual; ao voltar a uma questão já votada, reaparece fechada (ou revelada)
+const est = () => (SES.hist && SES.hist[perg().id]) || { fase: "espera", ronda: 1 };
+function gravar(fase, ronda) {
+  const p = perg(), ch = `${p.id}_${ronda}`, { certa, notas, ...publica } = p;
+  const estado = { fase, ronda, ch, ng: p.grupos.length, ...(fase === "revelada" ? { certa } : {}) };
+  FB.m.update(FB.r("sessoes/" + COD), { estado, pergunta: fase === "espera" ? null : publica, ["hist/" + p.id]: { fase, ronda } }).catch(falhou);
+}
+function irPara(i) {
+  if (est().fase === "aberta" || i < 0 || i >= CONJ.perguntas.length) return;
+  SALA = false; FB.m.update(FB.r("sessoes/" + COD), { i, estado: null, pergunta: null }).catch(falhou);
+}
+function principal() {
+  const e = est();
+  if (SALA) { SALA = false; return desenhar(); }
+  if (e.fase === "espera") gravar("aberta", 1); else if (e.fase === "aberta") gravar("fechada", e.ronda);
+  else if (e.fase === "fechada") gravar("revelada", e.ronda); else irPara((SES.i || 0) + 1);
+}
+$("b-1").onclick = principal;
+$("b-2").onclick = () => { const e = est(); if (e.fase === "fechada" && e.ronda === 1) gravar("aberta", 2); };
+$("b-ant").onclick = () => irPara((SES.i || 0) - 1); $("b-seg").onclick = () => irPara((SES.i || 0) + 1);
+$("b-sala").onclick = () => { SALA = !SALA; desenhar(); };
+$("b-mao").onclick = () => { MAO = !MAO; $("b-mao").setAttribute("aria-pressed", MAO); $("b-mao").classList.toggle("forte", MAO); desenhar(); };
+let tFim;
+$("b-fim").onclick = async () => {
+  const b = $("b-fim");
+  if (!tFim) { b.textContent = "Apagar mesmo?"; tFim = setTimeout(() => { tFim = null; b.textContent = "Terminar e apagar"; }, 4000); return; }
+  clearTimeout(tFim);
+  parar.forEach(f => f());   // deixa de ouvir antes de apagar (sem a sessão, as regras já não deixam ler)
+  try { await FB.m.update(FB.r(), { ["respostas/" + COD]: null, ["presentes/" + COD]: null, ["sessoes/" + COD]: null }); guardado.cod = null; location.reload(); } catch (e) { tFim = null; b.textContent = "Terminar e apagar"; abrirSessao(COD); falhou(e); }
+};
+addEventListener("keydown", e => {
+  if (!COD || !SES || e.target.closest("input, button")) return;
+  const f = { " ": principal, ArrowLeft: () => irPara((SES.i || 0) - 1), ArrowRight: () => irPara((SES.i || 0) + 1) }[e.key];
+  if (f) { e.preventDefault(); f(); }
+});
+
+// contagens de uma votação: as dos telemóveis mais as contadas à mão
+function contar(ch, i) {
+  const c = { ...((MANUAL[ch] || [])[i] || {}) };
+  for (const v of Object.values(RESP[ch] || {})) c[v[i]] = (c[v[i]] || 0) + 1;
+  return { c, n: Object.values(c).reduce((a, b) => a + b, 0) };
+}
+function desenhar() {
+  const p = perg(), e = est(), k = SES.i || 0, ver = e.fase === "fechada" || e.fase === "revelada", rev = e.fase === "revelada";
+  $("sala").hidden = !SALA; $("quest").hidden = SALA; $("b-sala").classList.toggle("forte", SALA);
+  if ($("nome").dataset.id !== p.id) { $("nome").dataset.id = p.id; $("nome").textContent = p.nome; $("texto").innerHTML = paragrafos(p.texto); $("fig").replaceChildren(...[figura(p.fig)].filter(Boolean)); }
+  const ch = `${p.id}_${e.ronda}`, pct = (x, n) => n ? Math.round(100 * x / n) : 0;
+  if (!document.activeElement.dataset.mao) {   // não refaz as caixas enquanto se escreve nelas
+    $("opcoes").className = p.grupos.length > 1 ? "multi" : "";
+    $("opcoes").replaceChildren(...p.grupos.map((g, i) => {
+      const at = contar(ch, i), an = e.ronda > 1 ? contar(p.id + "_1", i) : null;
+      return el("div", {}, g.rot ? el("h3", { innerHTML: tex(g.rot) }) : null, ...Object.entries(g.opcoes).map(([l, t]) => {
+        const x = at.c[l] || 0, nota = rev && p.notas && p.notas[i] && p.notas[i][l];
+        let v = null;
+        if (MAO && e.fase !== "espera") {
+          v = el("input", { type: "number", min: 0, value: ((MANUAL[ch] || [])[i] || {})[l] || "", oninput: ev => { ((MANUAL[ch] ||= [])[i] ||= {})[l] = Math.max(0, Math.floor(+ev.target.value) || 0); }, onchange: ev => { ev.target.blur(); desenhar(); } });
+          v.dataset.mao = 1; v.setAttribute("aria-label", `${p.nome}, opção ${l}: braços no ar`);
+        } else if (ver) v = el("span", { className: "v", innerHTML: `${pct(x, at.n)} % <small>(${x})</small>` });
+        return el("div", { className: "op" + (rev && p.certa[i] === l ? " certa" : "") }, el("span", { className: "l", textContent: l }), el("span", { innerHTML: tex(t) }), v,
+          ver ? el("div", { className: "barras" }, an ? el("div", { className: "antes", style: `width:${pct(an.c[l] || 0, an.n)}%`, title: `1.ª votação: ${pct(an.c[l] || 0, an.n)} %` }) : null, el("div", { style: `width:${pct(x, at.n)}%` })) : null,
+          nota ? el("div", { className: "erro-nota", innerHTML: tex(nota) }) : null);
+      }));
+    }));
+  }
+  const n = contar(ch, 0).n;
+  $("cont").innerHTML = SALA ? `<span>${LIG}</span> na sessão` : e.fase === "espera" ? `Questão ${k + 1} de ${CONJ.perguntas.length} · ${LIG} na sessão`
+    : `<span>${n}</span> ${n === 1 ? "resposta" : "respostas"} · ${LIG} na sessão` + (e.ronda > 1 ? " · 2.ª votação" + (ver ? " (1.ª a claro)" : "") : "");
+  const ult = k === CONJ.perguntas.length - 1;
+  $("b-1").textContent = SALA ? "Ver a questão" : { espera: "Abrir votação", aberta: "Fechar votação", fechada: "Revelar resposta", revelada: ult ? "Última questão" : "Questão seguinte" }[e.fase];
+  $("b-1").disabled = !SALA && rev && ult;
+  $("b-2").hidden = SALA || e.fase !== "fechada" || e.ronda > 1; $("b-2").textContent = "Votar outra vez";
+  $("b-ant").disabled = e.fase === "aberta" || k === 0; $("b-seg").disabled = e.fase === "aberta" || ult;
+}
+iniciar().catch(falhou);
+</script>
+</body>
+</html>

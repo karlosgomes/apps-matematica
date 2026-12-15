@@ -1,0 +1,42 @@
+{
+  "rules": {
+    "professores": {
+      "$uid": { ".read": "auth != null && auth.uid === $uid" }
+    },
+    "conjuntos": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid && root.child('professores/' + auth.uid).val() === true",
+        ".write": "auth != null && auth.uid === $uid && root.child('professores/' + auth.uid).val() === true"
+      }
+    },
+    "sessoes": {
+      "$cod": {
+        ".read": "auth != null",
+        ".write": "auth != null && root.child('professores/' + auth.uid).val() === true && (!data.exists() || data.child('prof').val() === auth.uid) && (!newData.exists() || newData.child('prof').val() === auth.uid)"
+      }
+    },
+    "presentes": {
+      "$cod": {
+        ".read": "auth != null && root.child('sessoes/' + $cod + '/prof').val() === auth.uid",
+        ".write": "auth != null && !newData.exists() && root.child('sessoes/' + $cod + '/prof').val() === auth.uid",
+        "$uid": {
+          ".write": "auth != null && auth.uid === $uid && (!newData.exists() || root.child('sessoes/' + $cod).exists())",
+          ".validate": "newData.val() === true"
+        }
+      }
+    },
+    "respostas": {
+      "$cod": {
+        ".read": "auth != null && root.child('sessoes/' + $cod + '/prof').val() === auth.uid",
+        ".write": "auth != null && !newData.exists() && root.child('sessoes/' + $cod + '/prof').val() === auth.uid",
+        "$ch": {
+          "$uid": {
+            ".read": "auth != null && auth.uid === $uid",
+            ".write": "auth != null && auth.uid === $uid && newData.exists() && root.child('sessoes/' + $cod + '/estado/fase').val() === 'aberta' && root.child('sessoes/' + $cod + '/estado/ch').val() === $ch",
+            ".validate": "newData.isString() && newData.val().length === root.child('sessoes/' + $cod + '/estado/ng').val() && newData.val().matches(/^[A-Ea-e]+$/)"
+          }
+        }
+      }
+    }
+  }
+}
