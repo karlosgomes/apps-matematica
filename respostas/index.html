@@ -19,6 +19,7 @@
   header b { flex:1; }
   #entrar { text-align:center; margin-top:12vh; }
   #cod { width:7ch; font:600 2rem "IBM Plex Mono", monospace; text-align:center; letter-spacing:.1em; }
+  .prof { margin-top:14vh; font-size:.9rem; } .prof a { color:inherit; display:inline-block; padding:.6em 1em; }
   #espera { text-align:center; margin-top:18vh; font-size:1.25rem; }
   .fig { margin:8px auto 14px; max-height:38vh; }
   .grupo { margin:14px 0; }
@@ -42,6 +43,7 @@
     <p><input id="cod" inputmode="numeric" maxlength="5" autocomplete="off"></p>
     <p><button class="forte" type="submit">Entrar</button></p>
     <p id="msg" role="status">As respostas são anónimas.</p>
+    <p class="nota prof"><a href="professor.html">Professor</a></p>
   </form>
   <div id="espera" role="status" hidden></div>
   <div id="pergunta" hidden><h2 id="nome"></h2><div class="texto" id="texto"></div><div id="fig"></div><div id="opcoes"></div><div id="estado" role="status"></div></div>
