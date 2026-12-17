@@ -10,7 +10,7 @@ const PORTA_HTTP = 8770, PORTA_CDP = 9370;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const relatorio = process.argv[2] || "relatorio-testes.md";
 
-// [nome, modo («py» ou «mp»), código, respostas ao input(), verificação (recebe { saida, estado, ajuda, imgs, telas })]
+// [nome, modo («py», «mp» ou «passo», o passo a passo), código, respostas ao input(), verificação (recebe { saida, estado, ajuda, imgs, telas, passos })]
 const TESTES = [
   ["Python: print e input", "py", 'n = input("Nome: ")\nx = int(input("x? "))\nprint("ola", n, x * 2)\n', ["Ana", "21"], r => r.saida.includes("ola Ana 42")],
   ["Python: NameError explicado", "py", "print(y)\n", [], r => /Nome desconhecido/.test(r.ajuda)],
@@ -22,6 +22,9 @@ const TESTES = [
   ["Python: numpy", "py", "import numpy as np\nprint(np.array([1, 2, 3]).sum())\n", [], r => /\b6\b/.test(r.saida)],
   ["Python: matplotlib", "py", "import matplotlib.pyplot as plt\nplt.plot([1, 2, 3], [1, 4, 9])\nplt.show()\n", [], r => r.imgs >= 1],
   ["Python: Parar um ciclo infinito", "py", "while True:\n    pass\n", ["PARAR"], r => /interrompido/i.test(r.saida)],
+  ["Passo a passo: ciclo", "passo", "s = 0\nfor k in range(3):\n    s += k\nprint(s)\n", [], r => r.passos.aberto && /de 10$/.test(r.passos.n)],
+  ["Passo a passo: input e função", "passo", "def f(x):\n    return 2 * x\nprint(f(int(input('n? '))))\n", ["4"], r => r.passos.aberto && /de 6$/.test(r.passos.n) && /\b8\b/.test(r.saida)],
+  ["Passo a passo: ciclo infinito pára", "passo", "while True:\n    pass\n", [], r => /de 3000$/.test(r.passos.n)],
   ["MicroPython: print e input", "mp", 'n = input("Nome: ")\nprint("ola", n)\n', ["Ana"], r => r.saida.includes("ola Ana")],
   ["MicroPython: f-string recusada", "mp", 'x = 1\nprint(f"{x}")\n', [], r => /f-strings/.test(r.ajuda)],
   ["MicroPython: módulo que a calculadora não tem", "mp", "import time\n", [], r => /não tem o módulo time/.test(r.ajuda)],
@@ -79,7 +82,7 @@ for (const [nome, modo, codigo, respostas, ok] of TESTES) {
     await ev(`document.getElementById('limpar').click()`);
     await sleep(300);
     await ev(`(() => { const cm = document.querySelector('.CodeMirror').CodeMirror; cm.setValue(${JSON.stringify(codigo)}); })()`);
-    await ev(`document.getElementById('executar').click()`);
+    await ev(`document.getElementById('${modo === "passo" ? "passo" : "executar"}').click()`);
     const fila = [...respostas];
     for (let k = 0; k < 120; k++) {
       await sleep(250);
@@ -92,7 +95,7 @@ for (const [nome, modo, codigo, respostas, ok] of TESTES) {
       if (k > 2 && !(await ev(`document.getElementById('executar').hidden`))) break;
     }
     await sleep(500);
-    r = await ev(`({ saida: document.getElementById('saida').innerText, estado: document.getElementById('estado').textContent,
+    r = await ev(`({ saida: document.getElementById('saida').innerText, passos: { aberto: !document.getElementById('passos').hidden, n: document.getElementById('p-n').textContent }, estado: document.getElementById('estado').textContent,
       ajuda: [...document.querySelectorAll('#saida .ajuda')].map(a => a.innerText).join(' | '),
       imgs: document.querySelectorAll('#saida img').length, telas: document.querySelectorAll('#saida canvas').length })`) || {};
     resultados.push([nome, !!ok(r), r]);

@@ -152,6 +152,51 @@
   #saida .entrada { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--accent); border-radius: 4px;
                     padding: 0 6px; min-width: 8em; width: 40%; outline: none; }
   #saida img { display: block; max-width: 100%; margin: 8px 0; background: #fff; border-radius: 6px; border: 1px solid var(--line); }
+  /* passo a passo: ocupa o lugar da saída enquanto está aberto */
+  #passos { flex: 1; min-height: 0; display: flex; flex-direction: column; outline: none; }
+  #passos[hidden], #saida[hidden] { display: none; }
+  .p-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 14px 4px; }
+  .p-nav button { color: var(--ink); border-color: var(--line); background: var(--bg); padding: 4px 12px; }
+  .p-nav button:hover:not(:disabled) { border-color: var(--accent); background: var(--bg); }
+  #p-seg { background: var(--accent); border-color: var(--accent); color: #fff; }
+  #p-seg:hover:not(:disabled) { background: var(--hover); border-color: var(--hover); }
+  #p-barra { flex: 1 1 80px; min-width: 60px; accent-color: var(--accent); }
+  #p-n { font-size: .88rem; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  #p-txt { margin: 4px 14px 0; font-weight: 700; min-height: 1.45em; }
+  #p-txt.erro { color: var(--err); }
+  #p-txt code, .quadro code { font: .95em "IBM Plex Mono", ui-monospace, monospace; }
+  .p-leg { margin: 2px 14px 6px; font-size: .8rem; color: var(--muted); }
+  .p-cor { display: inline-block; width: 1.4em; height: .9em; border-radius: 3px; vertical-align: -1px; margin-left: 10px; }
+  .p-cor:first-child { margin-left: 0; }
+  .linha-agora, .p-cor.agora { background: rgba(238,106,36,.30); }
+  .linha-feita, .p-cor.feita { background: rgba(76,160,80,.26); }
+  #p-corpo { flex: 1; min-height: 0; overflow: auto; padding: 4px 14px 12px; font-size: var(--letra-s, 15px); }
+  #passos h3 { margin: 0; padding: 6px 14px 4px; font-size: .88rem; color: var(--muted); border-top: 1px solid var(--line); }
+  #p-saida { flex: 0 0 30%; min-height: 4.5em; overflow: auto; margin: 0 14px 10px; font-size: var(--letra-s, 15px); padding: 8px 10px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px;
+             font-family: "IBM Plex Mono", ui-monospace, monospace; line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
+  .quadro { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px 8px; margin-bottom: 8px; }
+  .quadro.ativo { border: 2px solid var(--accent); padding: 5px 9px 7px; }
+  .quadro b { font-size: .9em; } .quadro .vazio, .p-saltadas { color: var(--muted); font-size: .88em; }
+  .p-saltadas { margin: 0 0 8px; text-align: center; }
+  .quadro table { border-collapse: collapse; width: 100%; margin-top: 2px; }
+  .quadro td { padding: 2px 8px 2px 0; vertical-align: top; border-top: 1px dashed var(--line); }
+  .quadro tr:first-child td { border-top: 0; }
+  .quadro td.n { font: 600 1em "IBM Plex Mono", ui-monospace, monospace; white-space: nowrap; width: 1%; padding-right: 14px; }
+  .quadro td.v { font: 1em "IBM Plex Mono", ui-monospace, monospace; word-break: break-word; }
+  .quadro td.t { color: var(--muted); font-size: .8em; text-align: right; width: 1%; padding-right: 0; white-space: nowrap; }
+  .quadro .mudou { background: rgba(251,158,7,.38); border-radius: 4px; box-shadow: 0 0 0 3px rgba(251,158,7,.38); }
+  .quadro tr.dev td { color: var(--ok); font-weight: 600; }
+  /* listas: uma célula por elemento, com a posição por baixo */
+  .p-lista { display: inline-flex; flex-wrap: wrap; gap: 3px 0; vertical-align: top; max-height: 9.2em; overflow: auto; padding: 1px 4px 1px 1px; }   /* as compridas rolam por dentro */
+  .p-lista span { display: inline-flex; flex-direction: column; align-items: center; }
+  .p-lista i { font-style: normal; border: 1px solid var(--muted); margin-right: -1px; padding: 0 7px; min-width: 2em; text-align: center; }
+  .p-lista small { font-size: .7em; color: var(--muted); line-height: 1.3; }
+  .p-lista.dic { gap: 3px 6px; } .p-lista.dic i { align-self: stretch; } .p-lista.dic small { font-size: .8em; }
+  .p-lista i.p-etc { border-color: transparent; }
+  .p-lista i.mudou { box-shadow: none; border-radius: 0; }
+  body.passo #aviso { display: none; }
+  @media (max-width: 800px), (max-height: 500px) { body.passo header, body.passo #teclas, body.passo .barra { display: none; } }   /* telemóvel: só o código e os passos */
+  @media (max-width: 800px) { .p-nav { padding: 6px 8px 2px; } .p-nav button { padding: 5px 11px; } #p-sair span { display: none; } #p-txt, .p-leg { margin-left: 8px; margin-right: 8px; } #p-corpo { padding: 2px 8px 4px; } .p-leg { display: none; } #passos h3 { padding: 3px 8px 2px; } #p-saida { margin: 0 8px 6px; padding: 4px 8px; flex-basis: 26%; min-height: 3.4em; } .p-lista { max-height: 5.4em; } }
   #aviso { font-size: .8rem; color: var(--muted); padding: 6px 14px; border-top: 1px solid var(--line); }
   #msg { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--banner); color: #fff;
          padding: 8px 16px; border-radius: 8px; font-size: .92rem; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 90vw; }
@@ -262,6 +307,7 @@
   <button id="tema" aria-label="Alternar modo claro/escuro"></button>
   <button id="mais" aria-expanded="false" title="Mais botões">⋯</button>
   <button id="ecra" aria-pressed="false" title="Ecrã inteiro">⛶</button>
+  <button id="passo" class="sec" disabled title="Executar e ver o programa linha a linha, com o valor das variáveis (Ctrl+Shift+Enter)">Passo a passo</button>
   <button id="executar" disabled title="Executar (Ctrl+Enter)">A carregar…</button>
   <button id="parar" hidden title="Parar o programa (Esc)">■ Parar</button>
   <input type="file" id="ficheiro" accept=".py,.txt,text/x-python,text/plain" hidden>
@@ -272,6 +318,24 @@
   <div id="saida-caixa">
     <div class="barra"><span id="estado">A carregar o Python (só demora da primeira vez)…</span><button id="saida-menos" title="Letra da saída mais pequena">A−</button><button id="saida-mais" title="Letra da saída maior; duplo clique num dos dois volta ao tamanho normal">A+</button><button id="limpar">Limpar</button></div>
     <input id="ponte" tabindex="-1" aria-hidden="true" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" enterkeyhint="done">
+    <section id="passos" aria-label="Passo a passo" tabindex="-1" hidden>
+      <div class="p-nav">
+        <button id="p-ini" title="Primeiro passo (Home)">⏮</button>
+        <button id="p-ant" title="Passo anterior (←)">◀</button>
+        <button id="p-seg" title="Passo seguinte (→)">▶</button>
+        <button id="p-fim" title="Último passo (End)">⏭</button>
+        <input type="range" id="p-barra" min="1" value="1" aria-label="Passo">
+        <span id="p-n"></span>
+        <button id="p-sair" title="Fechar o passo a passo (Esc)">✕<span> Fechar</span></button>
+      </div>
+      <p id="p-txt" role="status"></p>
+      <p class="p-leg"><span class="p-cor feita"></span> linha que acabou de ser executada <span class="p-cor agora"></span> linha a seguir</p>
+      <div id="p-corpo">
+        <div id="p-quadros"></div>
+      </div>
+      <h3>Saída até aqui</h3>
+      <pre id="p-saida"></pre>
+    </section>
     <pre id="saida"></pre>
     <div id="aviso">Os programas ficam guardados automaticamente <b>neste navegador</b>. Para os levar para outro computador, use «Descarregar».</div>
   </div>
@@ -313,6 +377,169 @@
     </div>
   </form>
 </dialog>
+<script type="text/plain" id="passos-py">
+# «Passo a passo» (2026-12-17): executa o programa com sys.settrace e guarda, antes de cada linha, as variáveis de cada
+# função em curso e o tamanho da saída. O programa corre todo primeiro; a página mostra depois os passos guardados.
+import sys, ast, json, reprlib, builtins, time, types, operator, itertools, _pagina
+
+class _Limite(BaseException):
+    pass
+
+def _gravar(codigo, MAX):
+    R = reprlib.Repr()
+    R.maxlevel, R.maxlist, R.maxtuple, R.maxset, R.maxdict, R.maxstring, R.maxlong, R.maxother = 4, 12, 12, 12, 12, 80, 60, 100
+    passos, texto, tam = [], [], [0]
+    ids, levantou, anterior, total = {}, set(), [None, 0], [0]
+    arvore = ast.parse(codigo, "<exec>")
+    # as listas em compreensão repetem a mesma linha muitas vezes: contam como um só passo
+    blocos = {}
+    for no in ast.walk(arvore):
+        if isinstance(no, (ast.ListComp, ast.SetComp, ast.DictComp)):
+            for l in range(no.lineno, no.end_lineno + 1):
+                blocos.setdefault(l, no.lineno)
+    # nomes importados (pi, sqrt, np…): não são variáveis do programa
+    estrela, importados = [], {}
+    for no in ast.walk(arvore):
+        if isinstance(no, ast.ImportFrom):
+            for a in no.names:
+                if a.name == "*": estrela.append(no.module)
+                else: importados[a.asname or a.name] = (no.module, a.name)
+
+    def do_modulo(nome, v):
+        pares = [(m, nome) for m in estrela]
+        if nome in importados: pares.append(importados[nome])
+        return any(getattr(sys.modules.get(m), n, pares) is v for m, n in pares)
+
+    def mostra(v):
+        try:
+            t = type(v)
+            if t in (int, float, bool) and abs(v) < 1e30: return repr(v)      # sem o reprlib: também serve no fim da pilha
+            if t.__module__ == "__main__" and t.__repr__ is object.__repr__:
+                return t.__name__ + "(" + ", ".join(k + "=" + R.repr(x) for k, x in list(vars(v).items())[:8]) + ")"
+            if t.__module__ == "numpy" and getattr(v, "size", 0) > 200:
+                return "array com " + " × ".join(map(str, v.shape)) + " valores"
+            return R.repr(v)
+        except Exception:
+            return "(não se consegue mostrar)"
+
+    # cada valor diferente vai uma só vez para a página (os passos guardam a posição em «tabela»)
+    tabela, posicao, simples, vistas = [], {}, (int, float, str, bool, type(None)), {}
+    def valor(v):
+        t = type(v)
+        if t in (list, tuple) and v:
+            # lista só com valores que não mudam por dentro: se os elementos são os mesmos, o texto é o mesmo
+            velha = vistas.get(id(v))
+            if velha and len(velha[0]) == len(v) and all(map(operator.is_, velha[0], v)): return velha[1]
+            d = {"t": t.__name__, "l": [mostra(x) for x in (v if len(v) <= 60 else v[:45])], "n": len(v)}
+            if len(v) > 60: d["f"] = [mostra(x) for x in v[-15:]]
+        elif t is dict and v:
+            d = {"t": "dict", "d": [[mostra(k), mostra(x)] for k, x in itertools.islice(v.items(), 40)], "n": len(v)}
+        else:
+            d = {"t": t.__name__, "v": mostra(v)}
+        i = posicao.setdefault(json.dumps(d), len(tabela))
+        if i == len(tabela): tabela.append(d)
+        if t in (list, tuple) and v:
+            if all(type(x) in simples or (type(x) is tuple and all(type(y) in simples for y in x)) for x in v): vistas[id(v)] = (list(v), i)
+            else: vistas.pop(id(v), None)
+        return i
+
+    def variaveis(q):
+        fora = (types.ModuleType, types.FunctionType, types.BuiltinFunctionType, type)
+        return [[n, valor(v)] for n, v in list(q.f_locals.items())
+                if not n.startswith(("__", ".")) and not isinstance(v, fora) and not do_modulo(n, v)]
+
+    def nome(q):
+        n = q.f_code.co_name
+        return "" if n == "<module>" else "lambda" if n == "<lambda>" else n
+
+    def guardar(ev, q, **mais):
+        if len(passos) >= MAX:
+            raise _Limite()
+        pilha, f = [], q
+        while f is not None:
+            if f.f_code.co_filename == "<exec>" and not (f.f_code.co_name.startswith("<") and f.f_code.co_name not in ("<module>", "<lambda>")):
+                pilha.append(f)
+            f = f.f_back
+        pilha.reverse()
+        saltadas = max(0, len(pilha) - 12)        # recursões fundas: a principal e as 11 últimas chamadas
+        if saltadas: pilha = pilha[:1] + pilha[-11:]
+        passos.append({"e": ev, "l": q.f_lineno, "o": tam[0], "s": saltadas,
+                       "q": [{"i": ids.setdefault(f, len(ids)), "f": nome(f), "v": variaveis(f)} for f in pilha], **mais})
+
+    def traca(q, ev, arg):
+        c = q.f_code
+        if c.co_filename != "<exec>" or (c.co_name.startswith("<") and c.co_name not in ("<module>", "<lambda>")):
+            return None
+        total[0] += 1
+        if total[0] > 300000: raise _Limite()
+        if ev == "call":
+            anterior[0] = None
+            if c.co_name != "<module>": guardar("call", q)
+        elif ev == "line":
+            levantou.discard(q)
+            b = blocos.get(q.f_lineno)
+            if b is not None and anterior[0] is q and anterior[1] == b: return traca
+            anterior[0], anterior[1] = q, b
+            guardar("line", q)
+        elif ev == "exception":
+            levantou.add(q)
+        elif ev == "return":
+            anterior[0] = None
+            if c.co_name != "<module>" and q not in levantou:
+                guardar("return", q, d=valor(arg), g=bool(c.co_flags & 0x20))
+        return traca
+
+    class Saida:
+        def __init__(self, f): self._f = f
+        def write(self, t):
+            junta(t)
+            return self._f.write(t)
+        def __getattr__(self, n): return getattr(self._f, n)
+
+    def junta(t):
+        texto.append(t); tam[0] += len(t)
+
+    entrada, dormir, stdout = builtins.input, time.sleep, sys.stdout
+    def ler(msg=""):
+        v = entrada(msg)
+        junta(str(msg) + v + "\n")
+        return v
+
+    g = {"__name__": "__main__"}
+    fim, erro = "fim", None
+    compilado = compile(arvore, "<exec>", "exec")
+    builtins.input, time.sleep, sys.stdout = ler, (lambda s=0: None), Saida(stdout)
+    try:
+        sys.settrace(traca)
+        try:
+            exec(compilado, g)
+        finally:
+            sys.settrace(None)
+    except _Limite:
+        fim = "limite"
+    except KeyboardInterrupt:
+        raise
+    except BaseException as e:
+        fim, erro = "erro", e
+        linha, t = None, e.__traceback__
+        while t is not None:
+            if t.tb_frame.f_code.co_filename == "<exec>": linha = t.tb_lineno
+            t = t.tb_next
+        ultimo = passos[-1] if passos else {"q": [], "s": 0}
+        passos.append({"e": "erro", "l": linha, "o": tam[0], "s": ultimo["s"], "q": ultimo["q"], "m": f"{type(e).__name__}: {e}"})
+        raise
+    finally:
+        builtins.input, time.sleep, sys.stdout = entrada, dormir, stdout
+        stdout.flush()
+        if fim == "fim":
+            ultima = passos[-1]["l"] if passos else 1
+            passos.append({"e": "fim", "l": ultima, "o": tam[0], "s": 0,
+                           "q": [{"i": next((i for f, i in ids.items() if f.f_code.co_name == "<module>"), 0), "f": "",
+                                  "v": variaveis(types.SimpleNamespace(f_locals=g))}]})
+        if passos:
+            _pagina.passos(json.dumps({"passos": passos, "valores": tabela, "texto": "".join(texto)[:200000], "limite": fim == "limite"}))
+        ids.clear(); levantou.clear(); anterior[0] = None
+</script>
 <script type="text/plain" id="worker">
 importScripts("https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js");
 let py, ctl = null, bytes = null, mplPronto = false;
@@ -371,9 +598,9 @@ onmessage = async e => {
       py = await loadPyodide({ indexURL: "https://cdn.jsdelivr.net/pyodide/v0.26.4/full/" });
       py.setStdout({ batched: t => postMessage({ tipo: "out", t: t + "\n" }) });
       py.setStderr({ batched: t => postMessage({ tipo: "err", t: t + "\n" }) });
-      py.registerJsModule("_pagina", { input: pedirInput, dormir, figura: (png, subst) => postMessage({ tipo: "fig", png, subst: !!subst }) });
+      py.registerJsModule("_pagina", { input: pedirInput, dormir, figura: (png, subst) => postMessage({ tipo: "fig", png, subst: !!subst }), passos: json => postMessage({ tipo: "passos", json }) });
       if (m.sab) { ctl = new Int32Array(m.sab, 0, 2); bytes = new Uint8Array(m.sab, 16); intBuf = new Uint8Array(m.sab, 8, 1); py.setInterruptBuffer(intBuf); }
-      await py.runPythonAsync(PREPARAR);
+      await py.runPythonAsync(PREPARAR, { filename: "<app>" });   // não «<exec>»: o passo a passo só segue o programa do aluno
       postMessage({ tipo: "pronto" });
     } catch (err) { postMessage({ tipo: "falhou", t: String(err && (err.stack || err)) }); }
   }
@@ -382,10 +609,16 @@ onmessage = async e => {
     try {
       // instala as bibliotecas usadas (numpy, matplotlib, sympy, …) só quando são precisas
       await py.loadPackagesFromImports(codigo, { messageCallback: msg => /^Loading /.test(msg) && postMessage({ tipo: "instalar" }), errorCallback: () => {} });
-      if (!mplPronto && /\bmatplotlib\b/.test(codigo)) { await py.runPythonAsync(MPL); mplPronto = true; }
+      if (!mplPronto && /\bmatplotlib\b/.test(codigo)) { await py.runPythonAsync(MPL, { filename: "<app>" }); mplPronto = true; }
       postMessage({ tipo: "executar" });
       const globais = py.toPy({ __name__: "__main__" });
-      try { await py.runPythonAsync(codigo, { globals: globais }); } finally { globais.destroy(); }
+      try {
+        if (m.passos) {                                     // «Passo a passo»: m.passos é o texto de #passos-py
+          globais.set("_codigo", codigo); globais.set("_max", m.max);
+          await py.runPythonAsync(m.passos + "\n_gravar(_codigo, _max)", { globals: globais, filename: "<passos>" });
+        }
+        else await py.runPythonAsync(codigo, { globals: globais });
+      } finally { globais.destroy(); }
       if (mplPronto) await py.runPythonAsync("plt.show()");
       postMessage({ tipo: "fim" });
     } catch (err) {
@@ -757,7 +990,7 @@ else:
         if (!ch || !/^ +$/.test(antes)) return CodeMirror.Pass;
         cm.replaceRange("", { line, ch: (Math.ceil(ch / 4) - 1) * 4 }, { line, ch }, "+delete");
       },
-      "Ctrl-Enter": () => executar(), "Cmd-Enter": () => executar(),
+      "Ctrl-Enter": () => executar(), "Cmd-Enter": () => executar(), "Shift-Ctrl-Enter": () => executar(true), "Shift-Cmd-Enter": () => executar(true),
       "Ctrl-/": "toggleComment", "Cmd-/": "toggleComment", "Shift-Ctrl-7": "toggleComment",   // Ctrl+/ (teclado PT: Ctrl+Shift+7)
       "Ctrl-Space": cm => cm.showHint({ hint: sugestoes }),
       // Ctrl+L: a linha do cursor sobe para perto do topo da caixa, com 3 linhas por cima (pedido do utilizador, 2026-11-28; usa o scrollPastEnd)
@@ -1249,7 +1482,9 @@ ${body}
     EXEMPLOS.forEach((e, k) => lista.add(new Option(e.nome + " (só leitura)", -k - 1, false, dados.atual === -k - 1)));
     dados.programas.forEach((p, i) => lista.add(new Option(p.nome, i, false, i === dados.atual)));
   }
+  let mudouPrograma = () => {};                            // definida mais abaixo: limpa a saída (não é precisa ao abrir a página)
   function abrirPrograma(i) {
+    mudouPrograma();
     dados.atual = i; guardar(); mostrarLista();
     editor.setValue(exemplo() ? exAtual().codigo : dados.programas[i].codigo); editor.clearHistory(); focarEditor();
     $("renomear").disabled = $("apagar").disabled = exemplo();
@@ -1298,6 +1533,13 @@ ${body}
     catch (e) { prompt("Copie este link:", url); }
   };
   $("limpar").onclick = () => { saida.innerHTML = ""; };
+  // mudar de programa (ou criar, abrir, apagar) limpa a saída (pedido do utilizador, 2026-12-17); se houver um a correr, pára-o primeiro
+  let limparNoFim = false;
+  mudouPrograma = () => {
+    if (aCorrer) { limparNoFim = true; parar(); return; }
+    limparNoFim = false; passosGravados = codigoExecutado = null; fecharPassos(); saida.innerHTML = "";
+    if (pronto) setEstado("Pronto.");
+  };
 
   // ---------- saída ----------
   // histórico (pedido do utilizador, 2026-11-21, modelo da Shell do IDLE): a saída não se apaga ao executar;
@@ -1347,7 +1589,7 @@ ${body}
   const btnParar = $("parar");
 
   function criarWorker() {
-    pronto = false; btnExec.disabled = true; btnExec.textContent = "A carregar…";
+    pronto = false; $("passo").disabled = true; btnExec.disabled = true; btnExec.textContent = "A carregar…";
     if (sab) interromper[0] = 0;   // pedido de paragem que o worker anterior não chegou a ler
     const casio = motor === "casio";
     worker = new Worker(URL.createObjectURL(new Blob([$(casio ? "worker-casio" : "worker").textContent], { type: "text/javascript" })), casio ? { type: "module" } : undefined);
@@ -1357,7 +1599,7 @@ ${body}
   }
   function receber(m) {
     if (m.tipo === "pronto") {
-      pronto = true; btnExec.disabled = false; btnExec.textContent = "▶ Executar";
+      pronto = true; $("passo").disabled = motor === "casio"; btnExec.disabled = false; btnExec.textContent = "▶ Executar";
       if (!aCorrer) setEstado(/Interrompido/.test(estado.textContent) ? "Interrompido. Pronto para executar outra vez."
         : matchMedia("(max-width: 800px), (pointer: coarse)").matches ? (motor === "casio" ? "Pronto (MicroPython)." : "Pronto.")   // telemóvel: sem as dicas (2026-12-08)
         : motor === "casio" ? "Pronto (MicroPython 1.9.4, como na calculadora CASIO: só os módulos da calculadora). Ctrl+Enter executa."
@@ -1368,34 +1610,40 @@ ${body}
     else if (m.tipo === "err") escrever(m.t, "err");
     else if (m.tipo === "fig") mostrarFigura(m.png, m.subst);
     else if (m.tipo === "tela") { if (m.novo) telaAtual = null; mostrarTela(m.px); }
+    else if (m.tipo === "passos") passosGravados = JSON.parse(m.json);
     else if (m.tipo === "instalar") setEstado("A instalar bibliotecas… (só da primeira vez)");
     else if (m.tipo === "executar") setEstado("A executar…");
     else if (m.tipo === "input") pedir(m.msg);
-    else if (m.tipo === "fim") acabar(`Terminado em ${((performance.now() - t0) / 1000).toLocaleString("pt-PT", { maximumFractionDigits: 2 })} s.`, "ok");
+    else if (m.tipo === "fim") acabar(`Terminado em ${((performance.now() - t0) / 1000).toLocaleString("pt-PT", { maximumFractionDigits: 2 })} s.`, "ok", true);
     else if (m.tipo === "erro") {
       if (/KeyboardInterrupt/.test(m.t)) { escrever("Programa interrompido.\n", "info"); acabar("Interrompido."); }
-      else { escrever(limparErro(m.t), "err"); explicarErro(m.t, m.ajuda); acabar("O programa tem um erro.", "erro"); }
+      else { escrever(limparErro(m.t), "err"); explicarErro(m.t, m.ajuda); acabar("O programa tem um erro.", "erro", true); }
     }
   }
-  function executar() {
+  function executar(passos) {
+    passos = passos === true;                              // executar também é o onclick do botão (recebe um evento)
     if (!pronto || aCorrer) return;
+    if (passos && motor === "casio") { aviso("O passo a passo só funciona no modo «Python»."); return; }
+    fecharPassos(); passosGravados = null;
     // telemóvel: se o programa pede valores, o teclado abre já, dentro deste toque, num campo invisível;
     // depois o foco passa para o campo do input() e o teclado fica aberto (no iPhone não abriria sem toque) (2026-12-08)
     if (ehTelemovel() && /\binput\s*\(/.test(editor.getValue())) $("ponte").focus();
     aCorrer = true; guardar();
-    btnExec.hidden = true; btnParar.hidden = false;
+    btnExec.hidden = $("passo").hidden = true; btnParar.hidden = false;
     separador(); setEstado("A executar…"); tirarMarca(); telaAtual = null;
     t0 = performance.now();
     if (sab) interromper[0] = 0;
     codigoExecutado = editor.getValue();
-    worker.postMessage({ tipo: "executar", codigo: codigoExecutado });
+    worker.postMessage({ tipo: "executar", codigo: codigoExecutado, passos: passos ? $("passos-py").textContent : "", max: MAX_PASSOS });
   }
   let codigoExecutado = null, pdfPendente = null;
-  function acabar(texto, classe) {
+  function acabar(texto, classe, completo) {
     clearTimeout(timerParar); fecharCampo();
     if (document.activeElement === $("ponte")) $("ponte").blur();   // fecha o teclado no fim
-    aCorrer = false; btnExec.hidden = false; btnParar.hidden = true;
+    aCorrer = false; btnExec.hidden = $("passo").hidden = false; btnParar.hidden = true;
     setEstado(texto, classe); focarEditor();
+    if (limparNoFim) { mudouPrograma(); return; }
+    if (completo && passosGravados) abrirPassos();
     if (pdfPendente) { const p = pdfPendente; pdfPendente = null; escreverPDF(p.w, p.info); }
   }
   function parar() {
@@ -1413,6 +1661,117 @@ ${body}
       criarWorker();
     }, sab && motor !== "casio" ? 1500 : 0);
   }
+
+  // ---------- passo a passo (2026-12-17, pedido do utilizador; ideia do Python Tutor) ----------
+  // o worker executa o programa todo e manda os passos (#passos-py); aqui só se anda para a frente e para trás
+  const MAX_PASSOS = 3000;
+  let passosGravados = null, P = null;                     // P: { passos, texto (caracteres), limite, k }
+  let linhasP = [];
+  function pintarLinhas(lista) {
+    for (const [h, c] of linhasP) editor.removeLineClass(h, "background", c);
+    linhasP = lista.filter(([l]) => l >= 1 && l <= editor.lineCount()).map(([l, c]) => [editor.addLineClass(l - 1, "background", c), c]);
+  }
+  function abrirPassos() {
+    P = { ...passosGravados, k: 0 }; P.texto = [...P.texto]; passosGravados = null;
+    if (P.limite) escrever(`O passo a passo parou ao fim de ${MAX_PASSOS} passos.\n`, "info");
+    tirarMarca();
+    saida.hidden = true; $("passos").hidden = false; document.body.classList.add("passo"); editor.refresh();
+    $("p-barra").max = P.passos.length; $("p-barra").disabled = P.passos.length < 2;
+    irPasso(0);
+    if (!ehTelemovel()) $("p-seg").focus();
+  }
+  function fecharPassos() {
+    if (!P) return;
+    P = null; pintarLinhas([]);
+    $("passos").hidden = true; saida.hidden = false; document.body.classList.remove("passo"); editor.refresh(); saida.scrollTop = saida.scrollHeight;
+  }
+  const nomeQuadro = q => q.f ? `${q.f}()` : "Programa principal";
+  // dentro das listas, os números com muitas casas ficam cortados (o valor completo aparece com o rato por cima)
+  const curto = t => t.replace(/(\d+\.\d{4})\d{3,}(?!\d|e)/g, "$1…");
+  const celula = (x, pe, mudou) => `<span title="${esc(x)}"><i class="${mudou ? "mudou" : ""}">${esc(curto(x))}</i><small>${esc(pe)}</small></span>`;
+  // iv e ia são posições em P.valores (ia: valor anterior; undefined = variável nova; null = não assinalar)
+  function valorHTML(iv, ia) {
+    const v = P.valores[iv], nova = ia === undefined, a = ia == null || ia === iv ? null : P.valores[ia], mesma = a && a.t === v.t;
+    if (v.v !== undefined) return `<span class="${nova || a ? "mudou" : ""}">${esc(v.v)}</span>`;
+    if (v.d) {                                             // dicionário: a chave por baixo do valor
+      const velho = mesma && a.d ? new Map(a.d) : null;
+      const saiu = velho ? a.d.filter(([k]) => !v.d.some(([c]) => c === k)) : [];
+      return `<span class="p-lista dic">${v.d.map(([k, x]) => celula(x, k, nova || (a && (!velho || velho.get(k) !== x)))).join("")}</span>` +
+        (v.n > v.d.length ? ` <span class="vazio">… ${v.n} elementos</span>` : saiu.length ? ` <span class="vazio">saiu ${esc(saiu[0][0])}</span>` : "");
+    }
+    // lista ou tuplo: se entrou ou saiu um só elemento, assinala-se esse e não os que mudaram de posição
+    const L = v.l, A = mesma && a.l ? a.l : null, mud = new Set(); let saiu = "";
+    if (nova || (a && !A)) L.forEach((_, i) => mud.add(i));
+    else if (A) {
+      let c = 0; while (c < L.length && c < A.length && L[c] === A[c]) c++;
+      const anda = d => { for (let i = c; i + Math.max(d, 0) < L.length && i - Math.min(d, 0) < A.length; i++) if (L[i + Math.max(d, 0)] !== A[i - Math.min(d, 0)]) return false; return true; };
+      if (v.n === a.n - 1 && anda(-1)) saiu = c < A.length ? A[c] : (a.f || [""]).at(-1);
+      else if (v.n === a.n + 1 && anda(1)) mud.add(c);
+      else L.forEach((x, i) => { if (A[i] !== x) mud.add(i); });
+    }
+    const fim = v.f ? `<span><i class="p-etc">…</i><small>&nbsp;</small></span>` + v.f.map((x, i) => celula(x, String(v.n - v.f.length + i), nova || (a && v.n > a.n && i === v.f.length - 1))).join("") : "";
+    return `<span class="p-lista">${L.map((x, i) => celula(x, String(i), mud.has(i))).join("")}${fim}</span>` + (saiu ? ` <span class="vazio">saiu ${esc(curto(saiu))}</span>` : "");
+  }
+  function irPasso(k) {
+    if (!P) return;
+    P.k = k = Math.max(0, Math.min(P.passos.length - 1, k));
+    const p = P.passos[k], a = k ? P.passos[k - 1] : null, ult = p.q[p.q.length - 1], cd = t => `<code>${esc(t)}</code>`;
+    // valores do passo anterior, para assinalar o que mudou (no 1.º passo nada se assinala)
+    const antes = new Map(); if (a) for (const q of a.q) antes.set(q.i, new Map(q.v));
+    const rolou = new Map([...$("p-quadros").querySelectorAll("tr[data-v] .p-lista")].map(e => [e.closest("tr").dataset.v, e.scrollTop]));   // posição das listas compridas
+    $("p-quadros").innerHTML = p.q.map((q, i) => {
+      const velho = antes.get(q.i);
+      const linhas = q.v.map(([n, v]) => `<tr data-v="${q.i} ${esc(n)}"><td class="n">${esc(n)}</td><td class="v">${valorHTML(v, !a ? null : velho ? velho.get(n) : undefined)}</td><td class="t">${esc(P.valores[v].t)}</td></tr>`);
+      if (p.e === "return" && q === ult) linhas.push(`<tr class="dev"><td class="n">${p.g ? "produz" : "devolve"}</td><td class="v">${valorHTML(p.d, null)}</td><td class="t">${esc(P.valores[p.d].t)}</td></tr>`);
+      return `<div class="quadro${q === ult ? " ativo" : ""}"><b>${esc(nomeQuadro(q))}</b>` +
+        (linhas.length ? `<table>${linhas.join("")}</table>` : `<div class="vazio">sem variáveis</div>`) + `</div>` +
+        (i === 0 && p.s ? `<p class="p-saltadas">… mais ${p.s} ${p.s === 1 ? "chamada" : "chamadas"} …</p>` : "");
+    }).join("");
+    const acaba = P.limite && k === P.passos.length - 1;
+    $("p-txt").innerHTML = acaba ? `Parou aqui: o passo a passo só mostra os primeiros ${MAX_PASSOS} passos.`
+      : p.e === "line" ? `A seguir: linha ${p.l}`
+      : p.e === "call" ? `Entra em ${cd(nomeQuadro(ult))}`
+      : p.e === "return" ? `${cd(nomeQuadro(ult))} ${p.g ? "produz" : "devolve"} ${cd(P.valores[p.d].v ?? { list: "uma lista", tuple: "um tuplo", dict: "um dicionário" }[P.valores[p.d].t])}`
+      : p.e === "erro" ? `Erro${p.l ? ` na linha ${p.l}` : ""}: ${cd(p.m)}`
+      : "O programa terminou.";
+    $("p-txt").className = p.e === "erro" ? "erro" : "";
+    $("p-n").textContent = `Passo ${k + 1} de ${P.passos.length}`;
+    $("p-barra").value = k + 1;
+    $("p-ini").disabled = $("p-ant").disabled = k === 0;
+    $("p-seg").disabled = $("p-fim").disabled = k === P.passos.length - 1;
+    const s = $("p-saida"); s.textContent = P.texto.slice(0, p.o).join(""); s.scrollTop = s.scrollHeight;   // sempre no fim
+    // verde: a linha que acabou de ser executada; laranja: a seguinte (vermelho no erro)
+    const feita = p.e === "line" && a && a.e !== "call" ? a.l : p.e === "return" || p.e === "fim" ? p.l : 0;
+    pintarLinhas(p.e === "erro" ? [[p.l, "linha-erro"]] : [...(feita && feita !== (p.e === "line" && p.l) ? [[feita, "linha-feita"]] : []), ...(p.e === "line" || p.e === "call" ? [[p.l, "linha-agora"]] : [])]);
+    if (p.l) editor.scrollIntoView({ line: Math.min(p.l, editor.lineCount()) - 1, ch: 0 }, 60);
+    // só se rola o que for preciso para o valor que mudou (ou a função em curso) ficar à vista
+    const avista = (e, c) => { const d = e.getBoundingClientRect(), x = c.getBoundingClientRect(); if (d.top < x.top) c.scrollTop -= x.top - d.top + 6; else if (d.bottom > x.bottom) c.scrollTop += Math.min(d.bottom - x.bottom + 6, d.top - x.top); };
+    for (const e of $("p-quadros").querySelectorAll("tr[data-v] .p-lista")) {
+      e.scrollTop = rolou.get(e.closest("tr").dataset.v) || 0;
+      const m = e.querySelectorAll(".mudou"); if (m.length === 1) avista(m[0].parentNode, e);
+    }
+    const at = $("p-quadros").querySelector(".quadro.ativo");
+    if (at) {
+      // a caixa acompanha os valores assinalados: o último fica à vista e, se couberem juntos, o primeiro também;
+      // num passo em que nada muda, fica onde está (antes voltava ao topo e perdia-se o que estava em baixo)
+      const c = $("p-corpo"), m = [...at.querySelectorAll("tr.dev, tr:has(.mudou)")], cr = c.getBoundingClientRect(), ar = at.getBoundingClientRect();
+      if (m.length) { const u = m[m.length - 1]; avista(u, c); if (u.getBoundingClientRect().bottom - m[0].getBoundingClientRect().top < c.clientHeight - 12) avista(m[0], c); }
+      else if (ar.height < cr.height || ar.bottom < cr.top + 40 || ar.top > cr.bottom - 40) avista(at, c);
+    }
+  }
+  $("passo").onclick = () => executar(true);
+  $("p-ini").onclick = () => irPasso(0);
+  $("p-ant").onclick = () => irPasso(P.k - 1);
+  $("p-seg").onclick = () => irPasso(P.k + 1);
+  $("p-fim").onclick = () => irPasso(P.passos.length - 1);
+  $("p-barra").oninput = e => irPasso(+e.target.value - 1);
+  $("p-sair").onclick = () => { fecharPassos(); focarEditor(); };
+  $("passos").addEventListener("keydown", e => {
+    const ir = { ArrowRight: 1, ArrowLeft: -1, Home: -1e9, End: 1e9 }[e.key];
+    if (ir && P) { e.preventDefault(); irPasso(P.k + ir); if (document.activeElement.disabled || document.activeElement === document.body) $("passos").focus(); }
+    else if (e.key === "Escape") { e.preventDefault(); fecharPassos(); focarEditor(); }
+  });
+  editor.on("change", fecharPassos);                       // com o programa mudado, os passos já não lhe correspondem
 
   // input(): campo de texto na própria saída
   function pedir(msg) {
@@ -1564,6 +1923,7 @@ ${body}
   function trocarMotor(novo) {
     if (novo === motor) return;
     motor = novo; marcarMotor();
+    fecharPassos(); passosGravados = null;
     clearTimeout(timerParar);
     if (worker) worker.terminate();
     if (aCorrer) { fecharCampo(); escrever("Programa interrompido.\n", "info"); acabar("Interrompido."); }
