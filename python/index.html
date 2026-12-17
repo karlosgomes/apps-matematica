@@ -954,6 +954,8 @@ else:
   // a app abre sempre em Python; só um link com &casio abre em MicroPython (pedido do utilizador, 2026-11-22: a escolha não fica guardada)
   try { localStorage.removeItem("apps-mat-python-motor"); } catch (e) {}   // apaga a escolha guardada pelas versões anteriores
   let motor = m && m[3] ? "casio" : "py";
+  // na primeira visita a página recarrega (sw.js) e o link já perdeu o &casio: o modo vem guardado só para esse recarregamento
+  try { if (!m && sessionStorage.getItem(CHAVE + "-modo") === "casio") motor = "casio"; sessionStorage.removeItem(CHAVE + "-modo"); } catch (e) {}
   if (m) {
     try {
       const codigo = new TextDecoder().decode(Uint8Array.from(atob(decodeURIComponent(m[1])), c => c.charCodeAt(0)));
@@ -2026,7 +2028,7 @@ ${body}
       try {
         await navigator.serviceWorker.register("sw.js");
         await navigator.serviceWorker.ready;
-        if (!sessionStorage.getItem(CHAVE + "-recarregado")) { sessionStorage.setItem(CHAVE + "-recarregado", "1"); location.reload(); return; }
+        if (!sessionStorage.getItem(CHAVE + "-recarregado")) { sessionStorage.setItem(CHAVE + "-recarregado", "1"); sessionStorage.setItem(CHAVE + "-modo", motor); location.reload(); return; }
       } catch (e) {}
     }
     criarWorker();
