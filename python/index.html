@@ -543,6 +543,23 @@ def _gravar(codigo, MAX):
 <script type="text/plain" id="worker">
 importScripts("https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js");
 let py, ctl = null, bytes = null, mplPronto = false;
+// Travão da saída (2026-12-17): um ciclo infinito com print enchia a página de mensagens e o «Parar» não respondia.
+// Cada envio tem um custo; se a página tiver mais de 2000 por mostrar, o programa espera por ela.
+let vistos = null, enviados = 0;
+const custo = t => 1 + (t.length >> 6);
+function travao(c) {
+  enviados = (enviados + c) | 0;
+  if (vistos) while (((enviados - Atomics.load(vistos, 0)) | 0) > 2000 && !(intBuf && intBuf[0])) Atomics.wait(vistos, 0, Atomics.load(vistos, 0), 50);
+}
+// Sem SharedArrayBuffer não se pode esperar pela página: depois das primeiras 500 linhas, junta-se a saída de 40 em 40 ms
+let junto = "", tipoJunto = "", nEnvios = 0, ultEnvio = 0;
+function soltar() { if (junto) { postMessage({ tipo: tipoJunto, t: junto }); junto = ""; ultEnvio = performance.now(); } }
+function enviar(tipo, t) {
+  if (vistos || nEnvios < 500) { nEnvios++; postMessage({ tipo, t }); travao(custo(t)); return; }
+  if (tipo !== tipoJunto) soltar();
+  tipoJunto = tipo; junto += t;
+  if (junto.length > 100000 || performance.now() - ultEnvio > 40) soltar();
+}
 // input(): espera (Atomics.wait) que a página escreva a resposta no SharedArrayBuffer
 function pedirInput(msg) {
   if (!ctl) return false;
@@ -557,6 +574,7 @@ function pedirInput(msg) {
 const dormirSab = typeof SharedArrayBuffer !== "undefined" && self.crossOriginIsolated ? new Int32Array(new SharedArrayBuffer(4)) : null;
 let intBuf = null;
 function dormir(s) {
+  soltar();
   const fim = performance.now() + Math.max(0, s) * 1000;
   while (performance.now() < fim) {
     if (intBuf && intBuf[0]) return;                       // «Parar»: o Python levanta KeyboardInterrupt a seguir
@@ -596,16 +614,16 @@ onmessage = async e => {
   if (m.tipo === "iniciar") {
     try {
       py = await loadPyodide({ indexURL: "https://cdn.jsdelivr.net/pyodide/v0.26.4/full/" });
-      py.setStdout({ batched: t => postMessage({ tipo: "out", t: t + "\n" }) });
-      py.setStderr({ batched: t => postMessage({ tipo: "err", t: t + "\n" }) });
-      py.registerJsModule("_pagina", { input: pedirInput, dormir, figura: (png, subst) => postMessage({ tipo: "fig", png, subst: !!subst }), passos: json => postMessage({ tipo: "passos", json }) });
-      if (m.sab) { ctl = new Int32Array(m.sab, 0, 2); bytes = new Uint8Array(m.sab, 16); intBuf = new Uint8Array(m.sab, 8, 1); py.setInterruptBuffer(intBuf); }
+      py.setStdout({ batched: t => enviar("out", t + "\n") });
+      py.setStderr({ batched: t => enviar("err", t + "\n") });
+      py.registerJsModule("_pagina", { input: pedirInput, dormir, figura: (png, subst) => { soltar(); postMessage({ tipo: "fig", png, subst: !!subst }); }, passos: json => { soltar(); postMessage({ tipo: "passos", json }); } });
+      if (m.sab) { vistos = new Int32Array(m.sab, 12, 1); ctl = new Int32Array(m.sab, 0, 2); bytes = new Uint8Array(m.sab, 16); intBuf = new Uint8Array(m.sab, 8, 1); py.setInterruptBuffer(intBuf); }
       await py.runPythonAsync(PREPARAR, { filename: "<app>" });   // não «<exec>»: o passo a passo só segue o programa do aluno
       postMessage({ tipo: "pronto" });
     } catch (err) { postMessage({ tipo: "falhou", t: String(err && (err.stack || err)) }); }
   }
   else if (m.tipo === "executar") {
-    const codigo = m.codigo;
+    const codigo = m.codigo; enviados = nEnvios = 0;
     try {
       // instala as bibliotecas usadas (numpy, matplotlib, sympy, …) só quando são precisas
       await py.loadPackagesFromImports(codigo, { messageCallback: msg => /^Loading /.test(msg) && postMessage({ tipo: "instalar" }), errorCallback: () => {} });
@@ -620,9 +638,11 @@ onmessage = async e => {
         else await py.runPythonAsync(codigo, { globals: globais });
       } finally { globais.destroy(); }
       if (mplPronto) await py.runPythonAsync("plt.show()");
+      soltar();
       postMessage({ tipo: "fim" });
     } catch (err) {
       if (mplPronto) try { py.runPython("plt.close('all')"); } catch (e2) {}
+      soltar();
       postMessage({ tipo: "erro", t: String(err.message || err) });
     }
   }
@@ -633,11 +653,19 @@ onmessage = async e => {
 // Mesmas mensagens que o worker do Pyodide: pronto, falhou, out, err, input, executar, fim, erro, e «tela» (ecrã de 384×192).
 const MP = "https://cdn.jsdelivr.net/npm/@micropython/micropython-webassembly-pyscript@1.29.0-6/";
 let mp = null, ctl = null, bytes = null, codigoAtual = "";
+// Travão da saída (2026-12-17): um ciclo infinito com print enchia a página de mensagens e o «Parar» não respondia.
+// Cada envio tem um custo; se a página tiver mais de 2000 por mostrar, o programa espera por ela.
+let vistos = null, enviados = 0;
+const custo = t => 1 + (t.length >> 6);
+function travao(c) {
+  enviados = (enviados + c) | 0;
+  if (vistos) while (((enviados - Atomics.load(vistos, 0)) | 0) > 2000) Atomics.wait(vistos, 0, Atomics.load(vistos, 0), 50);
+}
 
 // ---- saída: o MicroPython escreve byte a byte; junta-se e envia-se por linhas (no máx. a cada 40 ms)
 const dec = new TextDecoder();
 let pend = "", ultEnvio = 0;
-function despejar() { if (pend) { postMessage({ tipo: "out", t: pend }); pend = ""; ultEnvio = performance.now(); } }
+function despejar() { if (pend) { const t = pend; pend = ""; postMessage({ tipo: "out", t }); travao(custo(t)); ultEnvio = performance.now(); } }
 function escreve(d) {
   pend += dec.decode(d, { stream: true });
   if (pend.length > 4000 || (pend.includes("\n") && performance.now() - ultEnvio > 40)) despejar();
@@ -816,7 +844,7 @@ onmessage = async e => {
       const { loadMicroPython } = await import(MP + "micropython.mjs");
       // pystack 860: a recursão para à volta dos 82 níveis, com «pystack exhausted», como na calculadora
       mp = await loadMicroPython({ url: MP + "micropython.wasm", stdout: escreve, stderr: escreve, linebuffer: false, pystack: 860 });
-      if (m.sab) { ctl = new Int32Array(m.sab, 0, 2); bytes = new Uint8Array(m.sab, 16); }
+      if (m.sab) { vistos = new Int32Array(m.sab, 12, 1); ctl = new Int32Array(m.sab, 0, 2); bytes = new Uint8Array(m.sab, 16); }
       mp.registerJsModule("_app", { input: pedirInput, codigo: () => codigoAtual });
       mp.registerJsModule("_tela", { pixel, lerPixel, linha, texto, retangulo, tartaruga, limpar: limparTela, mostrar, usada: () => telaUsada });
       mp.FS.mkdir("matplotlib");
@@ -826,7 +854,7 @@ onmessage = async e => {
     } catch (err) { postMessage({ tipo: "falhou", t: String(err && (err.stack || err)) }); }
   }
   else if (m.tipo === "executar") {
-    codigoAtual = m.codigo;
+    codigoAtual = m.codigo; enviados = 0;
     postMessage({ tipo: "executar" });
     limparTela(); telaUsada = false; tart = null;
     const prob = verificar(m.codigo);
@@ -1532,12 +1560,12 @@ ${body}
     try { await navigator.clipboard.writeText(url); aviso("Link copiado: quem o abrir recebe uma cópia deste programa."); }
     catch (e) { prompt("Copie este link:", url); }
   };
-  $("limpar").onclick = () => { saida.innerHTML = ""; };
+  $("limpar").onclick = () => { despejar(); saida.innerHTML = ""; };
   // mudar de programa (ou criar, abrir, apagar) limpa a saída (pedido do utilizador, 2026-12-17); se houver um a correr, pára-o primeiro
   let limparNoFim = false;
   mudouPrograma = () => {
     if (aCorrer) { limparNoFim = true; parar(); return; }
-    limparNoFim = false; passosGravados = codigoExecutado = null; fecharPassos(); saida.innerHTML = "";
+    limparNoFim = false; passosGravados = codigoExecutado = null; fecharPassos(); despejar(); saida.innerHTML = "";
     if (pronto) setEstado("Pronto.");
   };
 
@@ -1552,12 +1580,64 @@ ${body}
     d.textContent = `${nomeAtual()}${motor === "casio" ? " · MicroPython" : ""} · ${new Date().toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`;
     saida.appendChild(d); saida.scrollTop = saida.scrollHeight;
   }
-  function escrever(texto, classe) {
-    const ultimo = saida.lastChild;
-    if (ultimo && ultimo.nodeName === "SPAN" && ultimo.className === (classe || "")) ultimo.textContent += texto;
-    else { const s = document.createElement("span"); if (classe) s.className = classe; s.textContent = texto; saida.appendChild(s); }
-    saida.scrollTop = saida.scrollHeight;
+  // o que o programa escreve junta-se em «porMostrar» e vai para o ecrã no máx. a cada 40 ms; só depois se diz ao
+  // worker que já foi visto (ver «travão da saída» nos workers). Ficam as últimas MAX_LINHAS linhas (2026-12-17)
+  const MAX_LINHAS = 10000, MAX_LETRAS = 1000000;
+  const contarLinhas = t => { let n = 0; for (let i = t.indexOf("\n"); i >= 0; i = t.indexOf("\n", i + 1)) n++; return n; };
+  let porMostrar = [], custoPorMostrar = 0, timerMostrar = null, proximaVez = 0;
+  function receberTexto(t, classe) {
+    const u = porMostrar[porMostrar.length - 1];
+    if (u && u.classe === classe) u.t.push(t); else porMostrar.push({ classe, t: [t] });
+    custoPorMostrar += 1 + (t.length >> 6);             // a mesma conta que nos workers
+    if (document.hidden && custoPorMostrar > 1000) despejar();   // separador escondido: o navegador atrasa os temporizadores
+    else if (!timerMostrar) timerMostrar = setTimeout(despejar, Math.max(0, proximaVez - performance.now()));
   }
+  function visto(c) { if (vistos) { Atomics.add(vistos, 0, c); Atomics.notify(vistos, 0); } }
+  function despejar() {
+    clearTimeout(timerMostrar); timerMostrar = null;
+    if (!porMostrar.length) return;
+    const t = performance.now(), lista = porMostrar, c = custoPorMostrar;
+    porMostrar = []; custoPorMostrar = 0;
+    for (const x of lista) juntar(x.t.join(""), x.classe);
+    aparar(); saida.scrollTop = saida.scrollHeight;
+    const agora = performance.now();
+    proximaVez = agora + Math.max(40, 2 * (agora - t));   // deixa sempre tempo livre para os botões
+    visto(c);
+  }
+  function juntar(texto, classe) {
+    let s = saida.lastChild;
+    if (!(s && s.nodeName === "SPAN" && s.className === (classe || ""))) { s = document.createElement("span"); if (classe) s.className = classe; saida.appendChild(s); }
+    if (s.lastChild && s.lastChild.nodeType === 3) s.lastChild.appendData(texto); else s.append(texto);
+    s.nLinhas = (s.nLinhas || 0) + contarLinhas(texto);
+  }
+  // saída a mais: saem primeiro as execuções anteriores (inteiras) e depois as linhas mais antigas desta
+  function aparar() {
+    let linhas = 0, letras = 0;
+    for (const el of saida.childNodes) if (el.nLinhas !== undefined) { linhas += el.nLinhas; letras += el.textContent.length; }
+    if (linhas <= MAX_LINHAS * 1.1 && letras <= MAX_LETRAS * 1.1) return;
+    const seps = saida.querySelectorAll(".sep"), sep = seps[seps.length - 1];
+    while (sep && saida.firstChild !== sep) saida.firstChild.remove();
+    linhas = letras = 0;
+    const textos = [...saida.childNodes].filter(el => el.nLinhas !== undefined);
+    for (const el of textos) { linhas += el.nLinhas; letras += el.textContent.length; }
+    let cortou = false;
+    for (const el of textos) {
+      const aMais = linhas - MAX_LINHAS, letrasAMais = letras - MAX_LETRAS;
+      if (aMais <= 0 && letrasAMais <= 0) break;
+      const t = el.textContent; let i = 0;
+      for (let k = 0; k < aMais; k++) { const j = t.indexOf("\n", i); if (j < 0) { i = t.length; break; } i = j + 1; }
+      if (i < letrasAMais) { const j = t.indexOf("\n", letrasAMais); i = j < 0 ? Math.min(letrasAMais, t.length) : j + 1; }
+      const n = contarLinhas(t.slice(0, i));
+      linhas -= n; letras -= i; cortou = true;
+      if (i >= t.length) el.remove(); else { el.textContent = t.slice(i); el.nLinhas -= n; }
+    }
+    if (cortou && !saida.querySelector(".corte")) {
+      const s = document.createElement("span"); s.className = "info corte";
+      s.textContent = "(O programa escreveu muito: as linhas mais antigas já não estão aqui.)\n";
+      if (sep) sep.after(s); else saida.prepend(s);
+    }
+  }
+  function escrever(texto, classe) { despejar(); juntar(texto, classe); aparar(); saida.scrollTop = saida.scrollHeight; }
   // com substituir (plt.show(substituir=True)), o gráfico novo fica no lugar do último desses: dá uma animação
   let figAnim = null;
   function mostrarFigura(png, subst) {
@@ -1584,6 +1664,7 @@ ${body}
   const sab = self.crossOriginIsolated ? new SharedArrayBuffer(16 + 65536) : null;
   const ctl = sab && new Int32Array(sab, 0, 2);        // [0]: 0 à espera, 1 resposta, 2 cancelado; [1]: n.º de bytes
   const interromper = sab && new Uint8Array(sab, 8, 1);
+  const vistos = sab && new Int32Array(sab, 12, 1);    // quanto da saída já foi para o ecrã (travão da saída)
   const bytes = sab && new Uint8Array(sab, 16);
   let worker = null, pronto = false, aCorrer = false, t0 = 0, timerParar = null, campo = null;
   const btnParar = $("parar");
@@ -1598,6 +1679,8 @@ ${body}
     worker.postMessage({ tipo: "iniciar", sab });
   }
   function receber(m) {
+    if (m.tipo === "out" || m.tipo === "err") { receberTexto(m.t, m.tipo === "err" ? "err" : ""); return; }
+    despejar();                                           // o resto aparece pela ordem em que o programa o fez
     if (m.tipo === "pronto") {
       pronto = true; $("passo").disabled = motor === "casio"; btnExec.disabled = false; btnExec.textContent = "▶ Executar";
       if (!aCorrer) setEstado(/Interrompido/.test(estado.textContent) ? "Interrompido. Pronto para executar outra vez."
@@ -1606,8 +1689,6 @@ ${body}
         : "Pronto. Ctrl+Enter executa; Ctrl+Espaço completa o nome; Ctrl+/ comenta as linhas selecionadas; Ctrl+L sobe a linha do cursor para perto do topo.");
     }
     else if (m.tipo === "falhou") { console.error("Pyodide:", m.t); setEstado("Não foi possível carregar o Python. Verifique a ligação à Internet e recarregue a página.", "erro"); }
-    else if (m.tipo === "out") escrever(m.t);
-    else if (m.tipo === "err") escrever(m.t, "err");
     else if (m.tipo === "fig") mostrarFigura(m.png, m.subst);
     else if (m.tipo === "tela") { if (m.novo) telaAtual = null; mostrarTela(m.px); }
     else if (m.tipo === "passos") passosGravados = JSON.parse(m.json);
@@ -1632,7 +1713,7 @@ ${body}
     btnExec.hidden = $("passo").hidden = true; btnParar.hidden = false;
     separador(); setEstado("A executar…"); tirarMarca(); telaAtual = null;
     t0 = performance.now();
-    if (sab) interromper[0] = 0;
+    if (sab) { interromper[0] = 0; Atomics.store(vistos, 0, 0); }
     codigoExecutado = editor.getValue();
     worker.postMessage({ tipo: "executar", codigo: codigoExecutado, passos: passos ? $("passos-py").textContent : "", max: MAX_PASSOS });
   }

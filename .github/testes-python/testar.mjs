@@ -22,6 +22,8 @@ const TESTES = [
   ["Python: numpy", "py", "import numpy as np\nprint(np.array([1, 2, 3]).sum())\n", [], r => /\b6\b/.test(r.saida)],
   ["Python: matplotlib", "py", "import matplotlib.pyplot as plt\nplt.plot([1, 2, 3], [1, 4, 9])\nplt.show()\n", [], r => r.imgs >= 1],
   ["Python: Parar um ciclo infinito", "py", "while True:\n    pass\n", ["PARAR"], r => /interrompido/i.test(r.saida)],
+  ["Python: Parar um ciclo infinito com print", "py", "while True:\n    print('x')\n", ["PARAR"], r => /interrompido/i.test(r.saida) && r.saida.length < 60000],
+  ["Python: muitas linhas (ficam as últimas)", "py", "for k in range(30000):\n    print(k)\n", [], r => /29999\s*$/.test(r.saida) && /Terminado/.test(r.estado) && /linhas mais antigas/.test(r.saida)],
   ["Passo a passo: ciclo", "passo", "s = 0\nfor k in range(3):\n    s += k\nprint(s)\n", [], r => r.passos.aberto && /de 10$/.test(r.passos.n)],
   ["Passo a passo: input e função", "passo", "def f(x):\n    return 2 * x\nprint(f(int(input('n? '))))\n", ["4"], r => r.passos.aberto && /de 6$/.test(r.passos.n) && /\b8\b/.test(r.saida)],
   ["Passo a passo: ciclo infinito pára", "passo", "while True:\n    pass\n", [], r => /de 3000$/.test(r.passos.n)],
@@ -33,6 +35,7 @@ const TESTES = [
   ["MicroPython: turtle", "mp", "from turtle import *\nspeed(0)\nforward(50)\n", [], r => r.telas >= 1],
   ["MicroPython: matplotlib", "mp", "import matplotlib.pyplot as plt\nplt.plot([1, 2, 3], [1, 4, 9])\nplt.show()\n", [], r => r.telas >= 1],
   ["MicroPython: Parar um ciclo infinito", "mp", "while True:\n    pass\n", ["PARAR"], r => /interrompido/i.test(r.saida)],
+  ["MicroPython: Parar um ciclo infinito com print", "mp", "while True:\n    print('x')\n", ["PARAR"], r => /interrompido/i.test(r.saida) && r.saida.length < 60000],
 ];
 
 const servidor = spawn("python3", ["-m", "http.server", String(PORTA_HTTP), "--bind", "127.0.0.1"], { stdio: "ignore" });
