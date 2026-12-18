@@ -1,0 +1,386 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Soma múltipla: caixa a três dimensões</title>
+<link href="https://karlosgomes.github.io/weblog/Homem_Guitarra_CG.png" rel="icon" type="image/png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<!-- Three.js (como na produto-escalar) -->
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.min.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/" } }</script>
+<!--
+  Soma múltipla (2026-12-18, pedido do utilizador, a partir do trabalho final «Camisolas ao acaso» da formação
+  «Matemática e Python com a fx-CG50: Nível 2»): três números ao acaso, verde de 1 a V, rosa de 1 a R, azul de 1 a A;
+  P(soma múltipla de m). Cada terno é um cubinho da caixa V × A × R (verde e azul na base, rosa na vertical);
+  os favoráveis estão sobre os planos v + r + a = m, 2m, …; cada coluna vertical (v e a fixos) fura no máximo
+  um plano se R < m. Roda-se com o rato (OrbitControls).
+-->
+<style>
+  :root { --bg: #ffffff; --ink: #1d2130; --muted: #5b6475; --line: #d5d9e0; --soft: #f3f4f7; --accent: #170C3A;
+          --verde: #168c28; --rosa: #d65480; --azul: #148cbe; --vazia: #fdba74; }
+  html.escuro { --bg: #15161a; --ink: #eceff4; --muted: #a3abb9; --line: #3a3e48; --soft: #22242b; --accent: #FB9E07;
+                --verde: #4ade80; --rosa: #f472b6; --azul: #38bdf8; --vazia: #c2410c; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--bg); color: var(--ink); font-family: "Atkinson Hyperlegible", system-ui, sans-serif;
+         display: grid; grid-template-columns: 360px minmax(0, 1fr); overflow: hidden; }
+  @media (orientation: portrait), (max-width: 700px) {
+    body { grid-template-columns: 1fr; grid-template-rows: 58vh auto; overflow: auto; }
+    aside { order: 2; border-right: 0; border-top: 1px solid var(--line); }
+  }
+  button, input { font: inherit; color: inherit; }
+  aside { padding: 10px 14px; border-right: 1px solid var(--line); overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+  h1 { font-size: 1.15rem; margin: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  #b-tema { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line); background: var(--bg); cursor: pointer; padding: 0; }
+  .cartao { border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; background: var(--soft); display: flex; flex-direction: column; gap: 5px; }
+  .cartao > b { font-size: .9rem; color: var(--muted); }
+  .lim { display: grid; grid-template-columns: repeat(3, auto); gap: 6px 10px; justify-content: space-between; }
+  .lim .lm { grid-column: 1 / -1; justify-content: flex-start; }
+  .lim label { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-weight: 700; }
+  .lim input { width: 4.2ch; text-align: center; font-family: "IBM Plex Mono", monospace; border: 1px solid var(--line);
+               border-radius: 5px; background: var(--bg); padding: 2px 0; }
+  .lv { color: var(--verde); } .lr { color: var(--rosa); } .la { color: var(--azul); }
+  .op { display: flex; align-items: center; gap: 7px; cursor: pointer; }
+  .op input { width: 17px; height: 17px; accent-color: var(--accent); }
+  .vistas { display: flex; gap: 6px; flex-wrap: wrap; }
+  .vistas button { border: 1px solid var(--line); background: var(--bg); border-radius: 999px; padding: 3px 11px; cursor: pointer; }
+  .vistas button:hover { border-color: var(--accent); }
+  #planos { display: flex; flex-direction: column; gap: 3px; font-family: "IBM Plex Mono", monospace; font-size: .92rem; }
+  .pl { display: flex; align-items: center; gap: 7px; }
+  .pl i { width: 14px; height: 14px; border-radius: 3px; border: 1px solid #0005; display: inline-block; }
+  #prob { font-size: 1.05rem; }
+  #colunas { font-size: .92rem; line-height: 1.4; }
+  .dica { font-size: .8rem; color: var(--muted); }
+  main { position: relative; min-width: 0; min-height: 0; }
+  #gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  #rotulos { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+  .rot { position: absolute; transform: translate(-50%, -50%); font-family: "IBM Plex Mono", monospace; font-size: 12px; white-space: nowrap; }
+  .rot.eixo { font-family: "Atkinson Hyperlegible", sans-serif; font-size: 15px; font-weight: 700; }
+  #info { position: absolute; pointer-events: none; background: var(--bg); border: 1px solid var(--line); border-radius: 6px;
+          padding: 3px 8px; font-family: "IBM Plex Mono", monospace; font-size: 13px; box-shadow: 0 2px 6px #0003; display: none; }
+  #erro { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; color: var(--muted); padding: 20px; text-align: center; }
+</style>
+<!-- GoatCounter: contagem de visitas, sem cookies (não conta em localhost) -->
+<script data-goatcounter="https://karlosgomes.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
+<script>
+// GoatCounter: eventos dentro da app (cada um no máximo uma vez por visita), com o nome «app: ação»
+(() => {
+  const seen = new Set(), app = location.pathname.split("/").filter(Boolean).pop() || "apps";
+  const send = (name, tries = 0) => {
+    if (window.goatcounter && goatcounter.count) goatcounter.count({ path: app + ": " + name, title: name, event: true });
+    else if (tries < 20) setTimeout(() => send(name, tries + 1), 500);
+  };
+  window.gcEvt = h => {
+    if (!h) return;
+    const name = String(h).trim().slice(0, 60);
+    if (!name || seen.has(name)) return;
+    seen.add(name); send(name);
+  };
+  document.addEventListener("click", e => {
+    const b = e.target.closest && e.target.closest("button");
+    if (b) gcEvt(b.title || (b.textContent || "").trim().slice(0, 40) || b.id);
+  }, true);
+  document.addEventListener("change", e => { if (e.target.id) gcEvt(e.target.id); }, true);
+})();
+</script>
+</head>
+<body>
+<aside>
+  <h1><span>Soma múltipla</span><button type="button" id="b-tema" title="Modo claro/escuro">☾</button></h1>
+
+  <div class="cartao">
+    <b>Números ao acaso, de 1 até…</b>
+    <div class="lim">
+      <label class="lv">verde <input id="V" type="number" min="1" max="30" value="20"></label>
+      <label class="lr">rosa <input id="R" type="number" min="1" max="30" value="12"></label>
+      <label class="la">azul <input id="A" type="number" min="1" max="30" value="8"></label>
+      <label class="lm">múltiplo de <input id="M" type="number" min="2" max="90" value="13"></label>
+    </div>
+  </div>
+
+  <div class="cartao">
+    <b>Mostrar</b>
+    <label class="op"><input type="checkbox" id="o-fav" checked> cubinhos favoráveis</label>
+    <label class="op"><input type="checkbox" id="o-todos"> todos os cubinhos (ténues)</label>
+    <label class="op"><input type="checkbox" id="o-pontos"> só os centros (pontos)</label>
+    <label class="op"><input type="checkbox" id="o-planos"> planos <span id="eqplano"></span></label>
+    <label class="op"><input type="checkbox" id="o-vazias" checked> colunas sem favorável (no chão)</label>
+    <div class="vistas">
+      <button type="button" id="v-persp" title="Vista em perspetiva">perspetiva</button>
+      <button type="button" id="v-cima" title="Vista de cima">de cima</button>
+      <button type="button" id="v-frente" title="Vista de frente">de frente</button>
+    </div>
+    <span class="dica">arrastar: rodar · roda: zoom · botão direito: mover</span>
+  </div>
+
+  <div class="cartao">
+    <b>Favoráveis, por plano</b>
+    <div id="planos"></div>
+    <div id="prob"></div>
+  </div>
+
+  <div class="cartao">
+    <b>Colunas verticais (verde e azul fixos)</b>
+    <div id="colunas"></div>
+  </div>
+</aside>
+<main>
+  <canvas id="gl"></canvas>
+  <div id="rotulos"></div>
+  <div id="info"></div>
+  <div id="erro">Não foi possível carregar o 3D (Three.js). Verifica a ligação à internet.</div>
+</main>
+
+<script type="module">
+const $ = id => document.getElementById(id);
+const CHAVE = "soma-multipla";
+let S = {};
+try { S = JSON.parse(localStorage.getItem(CHAVE)) || {}; } catch (e) {}
+const guardar = () => { try { localStorage.setItem(CHAVE, JSON.stringify(S)); } catch (e) {} };
+const aplicaTema = e => { document.documentElement.classList.toggle("escuro", e); $("b-tema").textContent = e ? "☀" : "☾"; };
+aplicaTema(S.escuro ?? matchMedia("(prefers-color-scheme: dark)").matches);
+
+let T, OC;
+try {
+  T = await import("three");
+  OC = (await import("three/addons/controls/OrbitControls.js")).OrbitControls;
+} catch (e) { $("erro").style.display = "flex"; throw e; }
+
+// ---------- números ----------
+const tex = (el, s) => katex.render(s, el, { throwOnError: false });
+const dec = x => x.toFixed(4).replace(".", ",");
+const mdc = (a, b) => b ? mdc(b, a % b) : a;
+const PAL = ["#f08c1e", "#b068d8", "#e0403c", "#2fa36b", "#3b82f6", "#d4a000", "#ec4899", "#14b8a6"];   // cor de cada plano (13, 26, 39, …)
+const corPlano = k => PAL[(k - 1) % PAL.length];
+
+function lerLimites() {
+  const n = (id, lo, hi) => { let v = Math.round(+$(id).value); if (!isFinite(v)) v = lo; v = Math.min(hi, Math.max(lo, v)); return v; };
+  return { V: n("V", 1, 30), R: n("R", 1, 30), A: n("A", 1, 30), M: n("M", 2, 90) };
+}
+
+// ---------- cena ----------
+const canvas = $("gl"), main = canvas.parentElement;
+const ren = new T.WebGLRenderer({ canvas, antialias: true });
+ren.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+const cena = new T.Scene();
+const cam = new T.PerspectiveCamera(35, 1, 0.1, 1000);
+const ctl = new OC(cam, canvas);
+ctl.enableDamping = true;
+cena.add(new T.AmbientLight(0xffffff, 1.6));
+const luz = new T.DirectionalLight(0xffffff, 1.6); luz.position.set(-0.6, 1, 0.8); cena.add(luz);
+const luz2 = new T.DirectionalLight(0xffffff, 0.5); luz2.position.set(1, 0.3, -0.5); cena.add(luz2);
+let grupo = new T.Group(); cena.add(grupo);
+let G = null;   // o que está desenhado: limites, centro, cubinhos favoráveis (para o rato)
+const rotulos = [];   // {el, p: Vector3}
+
+// (v, r, a) → espaço: verde para a direita (x), rosa para cima (y), azul para trás (−z)
+const P = (v, r, a) => new T.Vector3(v, r, -a);
+
+function cor(css) { return new T.Color(getComputedStyle(document.documentElement).getPropertyValue(css).trim() || css); }
+
+function rotulo(txt, p, css, cls = "") {
+  const el = document.createElement("div");
+  el.className = "rot " + cls; el.textContent = txt; el.style.color = `var(${css})`;
+  $("rotulos").appendChild(el); rotulos.push({ el, p });
+}
+
+function linhas(pts, color, opts = {}) {
+  const g = new T.BufferGeometry().setFromPoints(pts);
+  const m = opts.dashed ? new T.LineDashedMaterial({ color, dashSize: 0.3, gapSize: 0.2, transparent: true, opacity: opts.opacity ?? 1 })
+                        : new T.LineBasicMaterial({ color, transparent: true, opacity: opts.opacity ?? 1 });
+  const l = new T.LineSegments(g, m);
+  if (opts.dashed) l.computeLineDistances();
+  return l;
+}
+
+// polígono em que o plano v + r + a = s corta a caixa [lo, hi]³ (pontos ordenados à volta do centro)
+function corte(s, lo, hi) {
+  const pts = [];
+  const X = [[lo[0], hi[0]], [lo[1], hi[1]], [lo[2], hi[2]]];
+  for (let e = 0; e < 3; e++) {           // aresta paralela ao eixo e
+    const o = [0, 1, 2].filter(i => i !== e);
+    for (const p of X[o[0]]) for (const q of X[o[1]]) {
+      const c = []; c[o[0]] = p; c[o[1]] = q; c[e] = s - p - q;
+      if (c[e] >= X[e][0] - 1e-9 && c[e] <= X[e][1] + 1e-9) pts.push(c);
+    }
+  }
+  const uniq = pts.filter((p, i) => pts.findIndex(q => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 1e-6) === i);
+  if (uniq.length < 3) return null;
+  const c = [0, 1, 2].map(i => uniq.reduce((t, p) => t + p[i], 0) / uniq.length);
+  const u = new T.Vector3(1, -1, 0).normalize(), w = new T.Vector3(1, 1, -2).normalize();   // base do plano (normal (1,1,1))
+  uniq.sort((p, q) => {
+    const d = (p) => new T.Vector3(p[0] - c[0], p[1] - c[1], p[2] - c[2]);
+    return Math.atan2(d(p).dot(w), d(p).dot(u)) - Math.atan2(d(q).dot(w), d(q).dot(u));
+  });
+  return uniq;
+}
+
+function construir(manterVista) {
+  const L = lerLimites();
+  const { V, R, A, M } = L;
+  cena.remove(grupo); grupo.traverse(o => { o.geometry?.dispose(); o.material?.dispose?.(); });
+  grupo = new T.Group(); cena.add(grupo);
+  rotulos.length = 0; $("rotulos").innerHTML = "";
+
+  // contagens
+  const fav = [], porSoma = new Map(), col = [];
+  for (let v = 1; v <= V; v++) for (let a = 1; a <= A; a++) {
+    let k = 0;
+    for (let r = 1; r <= R; r++) if ((v + r + a) % M === 0) { fav.push([v, r, a]); porSoma.set(v + r + a, (porSoma.get(v + r + a) || 0) + 1); k++; }
+    col.push([v, a, k]);
+  }
+  const N = V * R * A, F = fav.length;
+
+  // cubinhos favoráveis (InstancedMesh, um por terno)
+  const pontos = $("o-pontos").checked;   // só os centros dos cubinhos (os planos passam por eles)
+  const geo = pontos ? new T.SphereGeometry(0.2, 16, 12) : new T.BoxGeometry(0.9, 0.9, 0.9);
+  const mf = new T.InstancedMesh(geo, new T.MeshLambertMaterial(), Math.max(1, F));
+  const mat4 = new T.Matrix4();
+  fav.forEach(([v, r, a], i) => { mat4.setPosition(P(v, r, a)); mf.setMatrixAt(i, mat4); mf.setColorAt(i, new T.Color(corPlano((v + r + a) / M))); });
+  mf.count = F; mf.visible = $("o-fav").checked;
+  grupo.add(mf);
+  // arestas dos favoráveis
+  const ed = [], h = 0.45;
+  const cantos = [[-1,-1,-1],[1,-1,-1],[1,1,-1],[-1,1,-1],[-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1]];
+  const ar = [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]];
+  for (const [v, r, a] of fav) { const c = P(v, r, a); for (const [i, j] of ar) ed.push(c.clone().addScaledVector(new T.Vector3(...cantos[i]), h), c.clone().addScaledVector(new T.Vector3(...cantos[j]), h)); }
+  const arestas = linhas(ed, 0x000000, { opacity: 0.45 }); arestas.visible = mf.visible && !pontos; grupo.add(arestas);
+
+  // todos os outros cubinhos, ténues
+  const outros = N - F;
+  const mt = new T.InstancedMesh(pontos ? new T.SphereGeometry(0.08, 8, 6) : geo, new T.MeshLambertMaterial({ color: cor("--muted"), transparent: true, opacity: pontos ? 0.35 : 0.07, depthWrite: false }), Math.max(1, outros));
+  let i = 0;
+  for (let v = 1; v <= V; v++) for (let r = 1; r <= R; r++) for (let a = 1; a <= A; a++) if ((v + r + a) % M) { mat4.setPosition(P(v, r, a)); mt.setMatrixAt(i++, mat4); }
+  mt.count = outros; mt.visible = $("o-todos").checked; mt.renderOrder = 2;
+  grupo.add(mt);
+
+  // planos v + r + a = M, 2M, …
+  const lo = [0.5, 0.5, 0.5], hi = [V + 0.5, R + 0.5, A + 0.5];
+  const gp = new T.Group(); gp.visible = $("o-planos").checked; grupo.add(gp);
+  for (let s = M; s <= V + R + A; s += M) {
+    if (s < 3) continue;
+    const pol = corte(s, lo, hi); if (!pol) continue;
+    const pts = pol.map(([v, r, a]) => P(v, r, a));
+    const g = new T.BufferGeometry().setFromPoints(pts);
+    const idx = []; for (let k = 1; k < pts.length - 1; k++) idx.push(0, k, k + 1);
+    g.setIndex(idx);
+    const m = new T.Mesh(g, new T.MeshBasicMaterial({ color: corPlano(s / M), transparent: true, opacity: 0.35, side: T.DoubleSide, depthWrite: false }));
+    m.renderOrder = 3; gp.add(m);
+    gp.add(linhas(pts.flatMap((p, k) => [p, pts[(k + 1) % pts.length]]), corPlano(s / M), { opacity: 0.9 }));
+  }
+
+  // chão: grelha verde × azul e colunas sem favorável
+  const y0 = 0.5, chao = [];
+  for (let v = 0; v <= V; v++) chao.push(P(v + 0.5, y0, 0.5), P(v + 0.5, y0, A + 0.5));
+  for (let a = 0; a <= A; a++) chao.push(P(0.5, y0, a + 0.5), P(V + 0.5, y0, a + 0.5));
+  grupo.add(linhas(chao, cor("--muted"), { opacity: 0.35 }));
+  const vaz = col.filter(c => c[2] === 0);
+  const gv = new T.Group(); gv.visible = $("o-vazias").checked; grupo.add(gv);
+  if (vaz.length) {
+    const q = new T.InstancedMesh(new T.PlaneGeometry(0.96, 0.96).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: cor("--vazia"), side: T.DoubleSide }), vaz.length);
+    vaz.forEach(([v, a], k) => { mat4.makeTranslation(v, y0 - 0.01, -a); q.setMatrixAt(k, mat4); });
+    gv.add(q);
+  }
+
+  // caixa
+  const c8 = [[0,0,0],[1,0,0],[1,1,0],[0,1,0],[0,0,1],[1,0,1],[1,1,1],[0,1,1]].map(([x, y, z]) => P(x ? hi[0] : lo[0], y ? hi[1] : lo[1], z ? hi[2] : lo[2]));
+  grupo.add(linhas(ar.flatMap(([i, j]) => [c8[i], c8[j]]), cor("--muted"), { opacity: 0.6 }));
+
+  // eixos e marcas
+  const O = P(0.5, 0.5, 0.5);
+  const eixo = (fim, css) => { const l = linhas([O, fim], cor(css)); l.material.linewidth = 2; grupo.add(l); };
+  eixo(P(V + 2, 0.5, 0.5), "--verde"); eixo(P(0.5, R + 2, 0.5), "--rosa"); eixo(P(0.5, 0.5, A + 2), "--azul");
+  rotulo("verde", P(V + 3.2, 0.5, 0.5), "--verde", "eixo");
+  rotulo("rosa", P(0.5, R + 2.8, 0.5), "--rosa", "eixo");
+  rotulo("azul", P(0.5, 0.5, A + 3), "--azul", "eixo");
+  const passo = n => n <= 10 ? 1 : n <= 20 ? 5 : 5;
+  const marcas = n => { const r = [1]; for (let k = passo(n); k <= n; k += passo(n)) if (k > 1) r.push(k); if (r[r.length - 1] !== n) r.push(n); return r; };
+  for (const v of marcas(V)) rotulo(v, P(v, 0.5, -0.4), "--verde");
+  for (const r of marcas(R)) rotulo(r, P(-0.4, r, 0.5), "--rosa");
+  for (const a of marcas(A)) rotulo(a, P(V + 1.1, 0.5, a), "--azul");
+
+  G = { L, mf, fav, centro: P((V + 1) / 2, (R + 1) / 2, (A + 1) / 2), tam: Math.max(V, R, A) };
+  if (!manterVista) vista("persp");
+
+  // painel
+  $("eqplano").innerHTML = ""; tex($("eqplano"), `v+r+a=${M}k`);
+  const pl = $("planos"); pl.innerHTML = "";
+  if (!porSoma.size) pl.textContent = "nenhum";
+  [...porSoma.entries()].sort((x, y) => x[0] - y[0]).forEach(([s, k]) => {
+    const d = document.createElement("div"); d.className = "pl";
+    d.innerHTML = `<i style="background:${corPlano(s / M)}"></i>soma ${s}: ${k}`;
+    pl.appendChild(d);
+  });
+  const g = mdc(F, N);
+  tex($("prob"), `\\begin{array}{l}\\text{total: } ${V}\\times${R}\\times${A}=${N}\\\\[4pt] P=\\dfrac{${F}}{${N}}` + (g > 1 && F ? `=\\dfrac{${F / g}}{${N / g}}` : "") + `\\approx ${dec(F / N)}\\end{array}`);
+  const porK = new Map(); col.forEach(c => porK.set(c[2], (porK.get(c[2]) || 0) + 1));
+  $("colunas").innerHTML = [...porK.entries()].sort((x, y) => x[0] - y[0])
+    .map(([k, n]) => `${k === 0 ? `<b style="color:var(--vazia)">■</b> ` : ""}${n} com ${k} ${k === 1 ? "favorável" : "favoráveis"}`).join("<br>")
+    + `<br><span class="dica">${V * A} colunas de ${R} cubinhos${R < M ? `; como ${R} < ${M}, cada coluna fura no máximo um plano` : ""}</span>`;
+}
+
+// ---------- vistas ----------
+function vista(tipo) {
+  if (!G) return;
+  const c = G.centro, d = G.tam * 2.1;
+  ctl.target.copy(c);
+  if (tipo === "cima") { cam.position.set(c.x, c.y + d * 1.05, c.z + 0.001); }
+  else if (tipo === "frente") { cam.position.set(c.x, c.y, c.z + d); }
+  else { cam.position.set(c.x - d * 0.35, c.y + d * 0.42, c.z + d * 0.85); }
+  cam.up.set(0, 1, 0); cam.lookAt(c); ctl.update();
+}
+$("v-persp").onclick = () => vista("persp");
+$("v-cima").onclick = () => vista("cima");
+$("v-frente").onclick = () => vista("frente");
+
+// ---------- controlos ----------
+for (const id of ["V", "R", "A", "M"]) $(id).addEventListener("input", () => { if ($(id).value !== "") construir(false); });
+for (const id of ["V", "R", "A", "M"]) $(id).addEventListener("change", () => { const L = lerLimites(); $(id).value = L[id]; construir(false); });
+$("o-fav").onchange = $("o-todos").onchange = $("o-pontos").onchange = $("o-planos").onchange = $("o-vazias").onchange = () => construir(true);
+$("b-tema").onclick = () => { S.escuro = !document.documentElement.classList.contains("escuro"); aplicaTema(S.escuro); guardar(); construir(true); };
+
+// ---------- rato: terno e soma do cubinho ----------
+const ray = new T.Raycaster(), rato = new T.Vector2();
+canvas.addEventListener("pointermove", e => {
+  const b = canvas.getBoundingClientRect();
+  rato.set((e.clientX - b.left) / b.width * 2 - 1, -(e.clientY - b.top) / b.height * 2 + 1);
+  ray.setFromCamera(rato, cam);
+  const hit = G && G.mf.visible ? ray.intersectObject(G.mf)[0] : null;
+  const info = $("info");
+  if (hit && hit.instanceId != null) {
+    const [v, r, a] = G.fav[hit.instanceId];
+    info.innerHTML = `<span style="color:var(--verde)">${v}</span> + <span style="color:var(--rosa)">${r}</span> + <span style="color:var(--azul)">${a}</span> = ${v + r + a}`;
+    info.style.display = "block"; info.style.left = (e.clientX - b.left + 14) + "px"; info.style.top = (e.clientY - b.top + 10) + "px";
+  } else info.style.display = "none";
+});
+canvas.addEventListener("pointerleave", () => $("info").style.display = "none");
+
+// ---------- desenho ----------
+function tamanho() {
+  const w = main.clientWidth, h = main.clientHeight;
+  ren.setSize(w, h, false); cam.aspect = w / Math.max(1, h); cam.updateProjectionMatrix();
+}
+new ResizeObserver(tamanho).observe(main);
+const tmp = new T.Vector3();
+function ciclo() {
+  ctl.update();
+  ren.setClearColor(cor("--bg"));
+  ren.render(cena, cam);
+  const w = main.clientWidth, h = main.clientHeight;
+  for (const { el, p } of rotulos) {
+    tmp.copy(p).project(cam);
+    const fora = tmp.z > 1;
+    el.style.display = fora ? "none" : "block";
+    el.style.left = ((tmp.x + 1) / 2 * w) + "px"; el.style.top = ((1 - tmp.y) / 2 * h) + "px";
+  }
+  requestAnimationFrame(ciclo);
+}
+tamanho(); construir(false); ciclo();
+window.__app = { get G() { return G; }, vista };   // para os testes
+</script>
+</body>
+</html>
