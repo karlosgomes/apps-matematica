@@ -108,7 +108,7 @@
     <label class="op"><input type="checkbox" id="o-todos"> todos os cubinhos (ténues)</label>
     <label class="op"><input type="checkbox" id="o-pontos"> só os centros (pontos)</label>
     <label class="op"><input type="checkbox" id="o-planos"> planos <span id="eqplano"></span></label>
-    <label class="op"><input type="checkbox" id="o-vazias" checked> colunas sem favorável (no chão)</label>
+    <div class="op"><label class="op"><input type="checkbox" id="o-vazias" checked> colunas sem favorável</label><label class="op" style="margin-left:auto"><input type="checkbox" id="o-vaz3d" checked> em 3D</label></div>
     <div class="vistas">
       <button type="button" id="v-persp" title="Vista em perspetiva">perspetiva</button>
       <button type="button" id="v-cima" title="Vista de cima">de cima</button>
@@ -284,6 +284,15 @@ function construir(manterVista) {
     const q = new T.InstancedMesh(new T.PlaneGeometry(0.96, 0.96).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: cor("--vazia"), side: T.DoubleSide }), vaz.length);
     vaz.forEach(([v, a], k) => { mat4.makeTranslation(v, y0 - 0.01, -a); q.setMatrixAt(k, mat4); });
     gv.add(q);
+    if ($("o-vaz3d").checked) {   // a coluna inteira (R cubinhos), translúcida, com as arestas (pedido do utilizador)
+      const gc = new T.BoxGeometry(0.96, R, 0.96);
+      const cc = new T.InstancedMesh(gc, new T.MeshLambertMaterial({ color: cor("--vazia"), transparent: true, opacity: 0.28, depthWrite: false }), vaz.length);
+      vaz.forEach(([v, a], k) => { mat4.makeTranslation(v, (R + 1) / 2, -a); cc.setMatrixAt(k, mat4); });
+      cc.renderOrder = 4; gv.add(cc);
+      const ea = [];
+      for (const [v, a] of vaz) { const c = P(v, (R + 1) / 2, a); for (const [i, j] of ar) ea.push(...[i, j].map(t => c.clone().add(new T.Vector3(cantos[t][0] * 0.48, cantos[t][1] * R / 2, cantos[t][2] * 0.48)))); }
+      gv.add(linhas(ea, cor("--vazia"), { opacity: 0.9 }));
+    }
   }
 
   // caixa
@@ -340,7 +349,7 @@ $("v-frente").onclick = () => vista("frente");
 // ---------- controlos ----------
 for (const id of ["V", "R", "A", "M"]) $(id).addEventListener("input", () => { if ($(id).value !== "") construir(false); });
 for (const id of ["V", "R", "A", "M"]) $(id).addEventListener("change", () => { const L = lerLimites(); $(id).value = L[id]; construir(false); });
-$("o-fav").onchange = $("o-todos").onchange = $("o-pontos").onchange = $("o-planos").onchange = $("o-vazias").onchange = () => construir(true);
+$("o-fav").onchange = $("o-todos").onchange = $("o-pontos").onchange = $("o-planos").onchange = $("o-vazias").onchange = $("o-vaz3d").onchange = () => construir(true);
 $("b-tema").onclick = () => { S.escuro = !document.documentElement.classList.contains("escuro"); aplicaTema(S.escuro); guardar(); construir(true); };
 
 // ---------- rato: terno e soma do cubinho ----------
