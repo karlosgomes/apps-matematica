@@ -46,6 +46,10 @@
   .lv { color: var(--verde); } .lr { color: var(--rosa); } .la { color: var(--azul); }
   .op { display: flex; align-items: center; gap: 7px; cursor: pointer; }
   .op input { width: 17px; height: 17px; accent-color: var(--accent); }
+  .fat { margin-left: auto; display: flex; gap: 4px; }
+  .fat button { border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 0 9px; cursor: pointer; line-height: 1.5; }
+  .fat button:hover { border-color: var(--accent); }
+  #fatia-info { font-size: .9rem; line-height: 1.35; }
   .vistas { display: flex; gap: 6px; flex-wrap: wrap; }
   .vistas button { border: 1px solid var(--line); background: var(--bg); border-radius: 999px; padding: 3px 11px; cursor: pointer; }
   .vistas button:hover { border-color: var(--accent); }
@@ -109,6 +113,8 @@
     <label class="op"><input type="checkbox" id="o-pontos"> só os centros (pontos)</label>
     <label class="op"><input type="checkbox" id="o-planos"> planos <span id="eqplano"></span></label>
     <div class="op"><label class="op"><input type="checkbox" id="o-vazias" checked> cubinhos sem favoráveis</label><label class="op" style="margin-left:auto"><input type="checkbox" id="o-vaz3d"> em 3D</label></div>
+    <div class="op"><label class="op"><input type="checkbox" id="o-fatia"> fatia <span id="eqfatia"></span></label><span class="fat"><button type="button" id="f-menos" title="Fatia de baixo">◀</button><button type="button" id="f-mais" title="Fatia de cima">▶</button></span></div>
+    <div id="fatia-info" hidden></div>
     <div class="vistas">
       <button type="button" id="v-persp" title="Vista em perspetiva">perspetiva</button>
       <button type="button" id="v-cima" title="Vista de cima">de cima</button>
@@ -174,7 +180,8 @@ cena.add(new T.AmbientLight(0xffffff, 1.6));
 const luz = new T.DirectionalLight(0xffffff, 1.6); luz.position.set(-0.6, 1, 0.8); cena.add(luz);
 const luz2 = new T.DirectionalLight(0xffffff, 0.5); luz2.position.set(1, 0.3, -0.5); cena.add(luz2);
 let grupo = new T.Group(); cena.add(grupo);
-let G = null;   // o que está desenhado: limites, centro, cubinhos favoráveis (para o rato)
+let G = null;
+let FK = 1;   // fatia r = FK   // o que está desenhado: limites, centro, cubinhos favoráveis (para o rato)
 const rotulos = [];   // {el, p: Vector3}
 
 // (v, r, a) → espaço: verde para a direita (x), rosa para cima (y), azul para trás (−z)
@@ -234,20 +241,29 @@ function construir(manterVista) {
     col.push([v, a, k]);
   }
   const N = V * R * A, F = fav.length;
+  // fatia horizontal r = k (pedido do utilizador, 2026-12-18): os favoráveis dessa fatia ficam realçados, os outros ténues
+  const fatia = $("o-fatia").checked;
+  FK = Math.min(Math.max(1, FK), R);
+  const favIn = fatia ? fav.filter(c => c[1] === FK) : fav, favOut = fatia ? fav.filter(c => c[1] !== FK) : [];
 
   // cubinhos favoráveis (InstancedMesh, um por terno)
   const pontos = $("o-pontos").checked;   // só os centros dos cubinhos (os planos passam por eles)
   const geo = pontos ? new T.SphereGeometry(0.2, 16, 12) : new T.BoxGeometry(0.9, 0.9, 0.9);
-  const mf = new T.InstancedMesh(geo, new T.MeshLambertMaterial(), Math.max(1, F));
+  const mf = new T.InstancedMesh(geo, new T.MeshLambertMaterial(), Math.max(1, favIn.length));
   const mat4 = new T.Matrix4();
-  fav.forEach(([v, r, a], i) => { mat4.setPosition(P(v, r, a)); mf.setMatrixAt(i, mat4); mf.setColorAt(i, new T.Color(corPlano((v + r + a) / M))); });
-  mf.count = F; mf.visible = $("o-fav").checked;
+  favIn.forEach(([v, r, a], i) => { mat4.setPosition(P(v, r, a)); mf.setMatrixAt(i, mat4); mf.setColorAt(i, new T.Color(corPlano((v + r + a) / M))); });
+  mf.count = favIn.length; mf.visible = $("o-fav").checked;
+  if (favOut.length) {   // os favoráveis fora da fatia, ténues
+    const mo = new T.InstancedMesh(geo, new T.MeshLambertMaterial({ transparent: true, opacity: 0.13, depthWrite: false }), favOut.length);
+    favOut.forEach(([v, r, a], i) => { mat4.setPosition(P(v, r, a)); mo.setMatrixAt(i, mat4); mo.setColorAt(i, new T.Color(corPlano((v + r + a) / M))); });
+    mo.visible = mf.visible; mo.renderOrder = 2; grupo.add(mo);
+  }
   grupo.add(mf);
   // arestas dos favoráveis
   const ed = [], h = 0.45;
   const cantos = [[-1,-1,-1],[1,-1,-1],[1,1,-1],[-1,1,-1],[-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1]];
   const ar = [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]];
-  for (const [v, r, a] of fav) { const c = P(v, r, a); for (const [i, j] of ar) ed.push(c.clone().addScaledVector(new T.Vector3(...cantos[i]), h), c.clone().addScaledVector(new T.Vector3(...cantos[j]), h)); }
+  for (const [v, r, a] of favIn) { const c = P(v, r, a); for (const [i, j] of ar) ed.push(c.clone().addScaledVector(new T.Vector3(...cantos[i]), h), c.clone().addScaledVector(new T.Vector3(...cantos[j]), h)); }
   const arestas = linhas(ed, 0x000000, { opacity: 0.45 }); arestas.visible = mf.visible && !pontos; grupo.add(arestas);
 
   // todos os outros cubinhos, ténues
@@ -299,6 +315,15 @@ function construir(manterVista) {
     }
   }
 
+  // plano horizontal da fatia
+  if (fatia) {
+    const q4 = [P(0.5, FK, 0.5), P(V + 0.5, FK, 0.5), P(V + 0.5, FK, A + 0.5), P(0.5, FK, A + 0.5)];
+    const gq = new T.BufferGeometry().setFromPoints(q4); gq.setIndex([0, 1, 2, 0, 2, 3]);
+    const pm = new T.Mesh(gq, new T.MeshBasicMaterial({ color: cor("--rosa"), transparent: true, opacity: 0.16, side: T.DoubleSide, depthWrite: false }));
+    pm.renderOrder = 5; grupo.add(pm);
+    grupo.add(linhas(q4.flatMap((p, k) => [p, q4[(k + 1) % 4]]), cor("--rosa"), { opacity: 0.9 }));
+  }
+
   // caixa
   const c8 = [[0,0,0],[1,0,0],[1,1,0],[0,1,0],[0,0,1],[1,0,1],[1,1,1],[0,1,1]].map(([x, y, z]) => P(x ? hi[0] : lo[0], y ? hi[1] : lo[1], z ? hi[2] : lo[2]));
   grupo.add(linhas(ar.flatMap(([i, j]) => [c8[i], c8[j]]), cor("--muted"), { opacity: 0.6 }));
@@ -326,10 +351,21 @@ function construir(manterVista) {
   for (const r of marcas(R)) rotulo(r, P(-0.4, r, 0.5), "--rosa");
   for (const a of marcas(A)) rotulo(a, P(-0.6, 0.3, a), "--azul");   // ao longo do eixo azul (pedido do utilizador)
 
-  G = { L, mf, fav, centro: P((V + 1) / 2, (R + 1) / 2, (A + 1) / 2), tam: Math.max(V, R, A) };
+  G = { L, mf, fav: favIn, centro: P((V + 1) / 2, (R + 1) / 2, (A + 1) / 2), tam: Math.max(V, R, A) };
   if (!manterVista) vista("persp");
 
   // painel
+  tex($("eqfatia"), `r=${FK}`);
+  const fi = $("fatia-info"); fi.hidden = !fatia;
+  if (fatia) {
+    const lin = [];
+    for (let s = M; s <= V + R + A; s += M) { const t = s - FK; if (t >= 2 && t <= V + A) lin.push(t); }
+    fi.innerHTML = "";
+    const e = document.createElement("span");
+    tex(e, lin.length ? `v+a=` + lin.join(`\\text{ ou }`) : `\\text{nenhuma linha}`);
+    fi.appendChild(e);
+    fi.insertAdjacentHTML("beforeend", ` → <b>${favIn.length}</b> ${favIn.length === 1 ? "cubinho" : "cubinhos"}`);
+  }
   $("eqplano").innerHTML = ""; tex($("eqplano"), `v+r+a=${M}k`);
   const pl = $("planos"); pl.innerHTML = "";
   if (!porSoma.size) pl.textContent = "nenhum";
@@ -363,6 +399,9 @@ $("v-frente").onclick = () => vista("frente");
 // ---------- controlos ----------
 for (const id of ["V", "R", "A", "M"]) $(id).addEventListener("input", () => { if ($(id).value !== "") construir(false); });
 for (const id of ["V", "R", "A", "M"]) $(id).addEventListener("change", () => { const L = lerLimites(); $(id).value = L[id]; construir(false); });
+$("f-menos").onclick = () => { FK = Math.max(1, FK - 1); if (!$("o-fatia").checked) $("o-fatia").checked = true; construir(true); };
+$("f-mais").onclick = () => { FK = Math.min(lerLimites().R, FK + 1); if (!$("o-fatia").checked) $("o-fatia").checked = true; construir(true); };
+$("o-fatia").onchange = () => construir(true);
 $("o-fav").onchange = $("o-todos").onchange = $("o-pontos").onchange = $("o-planos").onchange = $("o-vazias").onchange = $("o-vaz3d").onchange = () => construir(true);
 $("b-tema").onclick = () => { S.escuro = !document.documentElement.classList.contains("escuro"); aplicaTema(S.escuro); guardar(); construir(true); };
 
