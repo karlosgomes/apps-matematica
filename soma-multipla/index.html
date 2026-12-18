@@ -301,7 +301,7 @@ function construir(manterVista) {
   const marcas = n => { const r = [1]; for (let k = passo(n); k <= n; k += passo(n)) if (k > 1) r.push(k); if (r[r.length - 1] !== n) r.push(n); return r; };
   for (const v of marcas(V)) rotulo(v, P(v, 0.5, -0.4), "--verde");
   for (const r of marcas(R)) rotulo(r, P(-0.4, r, 0.5), "--rosa");
-  for (const a of marcas(A)) rotulo(a, P(V + 1.1, 0.5, a), "--azul");
+  for (const a of marcas(A)) rotulo(a, P(-0.6, 0.3, a), "--azul");   // ao longo do eixo azul (pedido do utilizador)
 
   G = { L, mf, fav, centro: P((V + 1) / 2, (R + 1) / 2, (A + 1) / 2), tam: Math.max(V, R, A) };
   if (!manterVista) vista("persp");
