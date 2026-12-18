@@ -1639,17 +1639,25 @@ ${body}
       if (sep) sep.after(s); else saida.prepend(s);
     }
   }
-  // a saída segue o fim; quando a caixa fica cheia, a execução atual sobe até ao topo (o separador dela fica em cima
-  // e o que é antigo sai de vista); se ainda não a enche, fica em baixo um espaço vazio («--folga») (pedido do utilizador, 2026-12-18)
-  const semFolga = () => saida.style.removeProperty("--folga");
+  // como numa folha que se vira: quando a caixa fica cheia, a execução atual sobe até ao topo (o separador dela fica em
+  // cima, «ancora», e o que é antigo sai de vista); as execuções seguintes vão ficando por baixo dela até a caixa voltar a
+  // encher. Para a âncora poder estar no topo fica em baixo um espaço vazio («--folga»). Uma execução maior do que a caixa
+  // segue o fim (pedido do utilizador, 2026-12-18)
+  let ancora = null;
+  const semFolga = () => { saida.style.removeProperty("--folga"); ancora = null; };
   function rolar() {
     if (saida.hidden) return;                              // no passo a passo a saída está escondida: arruma-se ao fechar
-    const seps = saida.getElementsByClassName("sep"), sep = seps[seps.length - 1];
-    semFolga();
-    if (sep && saida.scrollHeight > saida.clientHeight) {
-      const topo = sep.getBoundingClientRect().top - saida.getBoundingClientRect().top + saida.scrollTop - 6;
-      const falta = Math.ceil(topo + saida.clientHeight - saida.scrollHeight);
-      if (topo > 0 && falta > 0) { saida.style.setProperty("--folga", falta + "px"); saida.scrollTop = topo; alvo = saida.scrollTop; return; }
+    const seps = saida.getElementsByClassName("sep"), ultimo = seps[seps.length - 1];
+    saida.style.removeProperty("--folga");
+    const topoDe = sep => sep.getBoundingClientRect().top - saida.getBoundingClientRect().top + saida.scrollTop - 6;
+    const cabe = sep => saida.scrollHeight - topoDe(sep) <= saida.clientHeight;   // do separador até ao fim cabe na caixa?
+    if (saida.scrollHeight > saida.clientHeight) {
+      if (!(ancora && ancora.isConnected && topoDe(ancora) > 0 && cabe(ancora))) ancora = ultimo || null;   // vira a folha
+      if (ancora && topoDe(ancora) > 0 && cabe(ancora)) {
+        const topo = topoDe(ancora);
+        saida.style.setProperty("--folga", Math.ceil(topo + saida.clientHeight - saida.scrollHeight) + "px");
+        saida.scrollTop = topo; alvo = saida.scrollTop; return;
+      }
     }
     saida.scrollTop = saida.scrollHeight; alvo = saida.scrollTop;
   }
