@@ -113,7 +113,7 @@
     <label class="op"><input type="checkbox" id="o-pontos"> só os centros (pontos)</label>
     <label class="op"><input type="checkbox" id="o-planos"> planos <span id="eqplano"></span></label>
     <div class="op"><label class="op"><input type="checkbox" id="o-vazias" checked> cubinhos sem favoráveis</label><label class="op" style="margin-left:auto"><input type="checkbox" id="o-vaz3d"> em 3D</label></div>
-    <div class="op"><label class="op"><input type="checkbox" id="o-fatia"> fatia <span id="eqfatia"></span></label><span class="fat"><button type="button" id="f-menos" title="Fatia de baixo">◀</button><button type="button" id="f-mais" title="Fatia de cima">▶</button></span></div>
+    <div class="op"><label class="op"><input type="checkbox" id="o-fatia"> fatia <span id="eqfatia"></span></label><span class="fat"><button type="button" id="f-menos" title="Fatia de baixo (←)">◀</button><button type="button" id="f-mais" title="Fatia de cima (→)">▶</button></span></div>
     <div id="fatia-info" hidden></div>
     <div class="vistas">
       <button type="button" id="v-persp" title="Vista em perspetiva">perspetiva</button>
@@ -402,6 +402,12 @@ for (const id of ["V", "R", "A", "M"]) $(id).addEventListener("change", () => { 
 $("f-menos").onclick = () => { FK = Math.max(1, FK - 1); if (!$("o-fatia").checked) $("o-fatia").checked = true; construir(true); };
 $("f-mais").onclick = () => { FK = Math.min(lerLimites().R, FK + 1); if (!$("o-fatia").checked) $("o-fatia").checked = true; construir(true); };
 $("o-fatia").onchange = () => construir(true);
+// teclas ← → mudam a fatia (pedido do utilizador, 2026-12-18); não quando se escreve numa caixa
+addEventListener("keydown", e => {
+  if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.("input, textarea, select")) return;
+  if (e.key === "ArrowLeft") { $("f-menos").click(); e.preventDefault(); }
+  else if (e.key === "ArrowRight") { $("f-mais").click(); e.preventDefault(); }
+});
 $("o-fav").onchange = $("o-todos").onchange = $("o-pontos").onchange = $("o-planos").onchange = $("o-vazias").onchange = $("o-vaz3d").onchange = () => construir(true);
 $("b-tema").onclick = () => { S.escuro = !document.documentElement.classList.contains("escuro"); aplicaTema(S.escuro); guardar(); construir(true); };
 
