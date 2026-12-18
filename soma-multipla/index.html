@@ -305,7 +305,17 @@ function construir(manterVista) {
 
   // eixos e marcas
   const O = P(0.5, 0.5, 0.5);
-  const eixo = (fim, css) => { const l = linhas([O, fim], cor(css)); l.material.linewidth = 2; grupo.add(l); };
+  // eixos em 3D: cilindro com um cone na ponta (pedido do utilizador, 2026-12-18)
+  const eixo = (fim, css) => {
+    const d = fim.clone().sub(O), L = d.length(), u = d.clone().normalize();
+    const q = new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), u);
+    const m = new T.MeshLambertMaterial({ color: cor(css) });
+    const hc = 0.75, rc = 0.24, rt = 0.07;   // altura e raio do cone, raio do cilindro
+    const tubo = new T.Mesh(new T.CylinderGeometry(rt, rt, L - hc, 16), m);
+    tubo.quaternion.copy(q); tubo.position.copy(O).addScaledVector(u, (L - hc) / 2); grupo.add(tubo);
+    const cone = new T.Mesh(new T.ConeGeometry(rc, hc, 24), m);
+    cone.quaternion.copy(q); cone.position.copy(O).addScaledVector(u, L - hc / 2); grupo.add(cone);
+  };
   eixo(P(V + 2, 0.5, 0.5), "--verde"); eixo(P(0.5, R + 2, 0.5), "--rosa"); eixo(P(0.5, 0.5, A + 2), "--azul");
   rotulo("verde", P(V + 3.2, 0.5, 0.5), "--verde", "eixo");
   rotulo("rosa", P(0.5, R + 2.8, 0.5), "--rosa", "eixo");
