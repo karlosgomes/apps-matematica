@@ -1649,10 +1649,13 @@ ${body}
     if (sep && saida.scrollHeight > saida.clientHeight) {
       const topo = sep.getBoundingClientRect().top - saida.getBoundingClientRect().top + saida.scrollTop - 6;
       const falta = Math.ceil(topo + saida.clientHeight - saida.scrollHeight);
-      if (topo > 0 && falta > 0) { saida.style.setProperty("--folga", falta + "px"); saida.scrollTop = topo; return; }
+      if (topo > 0 && falta > 0) { saida.style.setProperty("--folga", falta + "px"); saida.scrollTop = topo; alvo = saida.scrollTop; return; }
     }
-    saida.scrollTop = saida.scrollHeight;
+    saida.scrollTop = saida.scrollHeight; alvo = saida.scrollTop;
   }
+  // a caixa muda de altura (p. ex. os botões do cabeçalho mudam ao executar): se ninguém rolou a saída, arruma-se outra vez
+  let alvo = null;
+  new ResizeObserver(() => { if (alvo !== null && (Math.abs(saida.scrollTop - alvo) < 2 || saida.scrollHeight - saida.scrollTop - saida.clientHeight < 2)) rolar(); }).observe(saida);
   function escrever(texto, classe) { despejar(); juntar(texto, classe); aparar(); rolar(); }
   // com substituir (plt.show(substituir=True)), o gráfico novo fica no lugar do último desses: dá uma animação
   let figAnim = null;
