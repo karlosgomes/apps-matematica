@@ -135,7 +135,7 @@
   .barra button:hover { background: var(--panel); }
   #estado { flex: 1; }
   #estado.ok { color: var(--ok); } #estado.erro { color: var(--err); }
-  #saida { flex: 1; overflow: auto; margin: 0; padding: 12px 14px; font: var(--letra-s, 15px)/1.5 "IBM Plex Mono", ui-monospace, monospace;
+  #saida { flex: 1; overflow: auto; margin: 0; padding: 12px 14px calc(12px + var(--folga, 0px)); font: var(--letra-s, 15px)/1.5 "IBM Plex Mono", ui-monospace, monospace;
            white-space: pre-wrap; word-break: break-word; }
   #saida .err { color: var(--err); }
   /* histórico das execuções (como a Shell do IDLE): cada execução começa com uma linha com o nome e a hora */
@@ -1562,12 +1562,12 @@ ${body}
     try { await navigator.clipboard.writeText(url); aviso("Link copiado: quem o abrir recebe uma cópia deste programa."); }
     catch (e) { prompt("Copie este link:", url); }
   };
-  $("limpar").onclick = () => { despejar(); saida.innerHTML = ""; };
+  $("limpar").onclick = () => { despejar(); saida.innerHTML = ""; semFolga(); };
   // mudar de programa (ou criar, abrir, apagar) limpa a saída (pedido do utilizador, 2026-12-17); se houver um a correr, pára-o primeiro
   let limparNoFim = false;
   mudouPrograma = () => {
     if (aCorrer) { limparNoFim = true; parar(); return; }
-    limparNoFim = false; passosGravados = codigoExecutado = null; fecharPassos(); despejar(); saida.innerHTML = "";
+    limparNoFim = false; passosGravados = codigoExecutado = null; fecharPassos(); despejar(); saida.innerHTML = ""; semFolga();
     if (pronto) setEstado("Pronto.");
   };
 
@@ -1580,7 +1580,7 @@ ${body}
     if (seps.length >= MAX_EXEC) { const corte = seps[seps.length - MAX_EXEC + 1]; while (saida.firstChild !== corte) saida.removeChild(saida.firstChild); }
     const d = document.createElement("div"); d.className = "sep";
     d.textContent = `${nomeAtual()}${motor === "casio" ? " · MicroPython" : ""} · ${new Date().toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`;
-    saida.appendChild(d); saida.scrollTop = saida.scrollHeight;
+    saida.appendChild(d); rolar();
   }
   // o que o programa escreve junta-se em «porMostrar» e vai para o ecrã no máx. a cada 40 ms; só depois se diz ao
   // worker que já foi visto (ver «travão da saída» nos workers). Ficam as últimas MAX_LINHAS linhas (2026-12-17)
@@ -1601,7 +1601,7 @@ ${body}
     const t = performance.now(), lista = porMostrar, c = custoPorMostrar;
     porMostrar = []; custoPorMostrar = 0;
     for (const x of lista) juntar(x.t.join(""), x.classe);
-    aparar(); saida.scrollTop = saida.scrollHeight;
+    aparar(); rolar();
     const agora = performance.now();
     proximaVez = agora + Math.max(40, 2 * (agora - t));   // deixa sempre tempo livre para os botões
     visto(c);
@@ -1639,13 +1639,27 @@ ${body}
       if (sep) sep.after(s); else saida.prepend(s);
     }
   }
-  function escrever(texto, classe) { despejar(); juntar(texto, classe); aparar(); saida.scrollTop = saida.scrollHeight; }
+  // a saída segue o fim; quando a caixa fica cheia, a execução atual sobe até ao topo (o separador dela fica em cima
+  // e o que é antigo sai de vista); se ainda não a enche, fica em baixo um espaço vazio («--folga») (pedido do utilizador, 2026-12-18)
+  const semFolga = () => saida.style.removeProperty("--folga");
+  function rolar() {
+    if (saida.hidden) return;                              // no passo a passo a saída está escondida: arruma-se ao fechar
+    const seps = saida.getElementsByClassName("sep"), sep = seps[seps.length - 1];
+    semFolga();
+    if (sep && saida.scrollHeight > saida.clientHeight) {
+      const topo = sep.getBoundingClientRect().top - saida.getBoundingClientRect().top + saida.scrollTop - 6;
+      const falta = Math.ceil(topo + saida.clientHeight - saida.scrollHeight);
+      if (topo > 0 && falta > 0) { saida.style.setProperty("--folga", falta + "px"); saida.scrollTop = topo; return; }
+    }
+    saida.scrollTop = saida.scrollHeight;
+  }
+  function escrever(texto, classe) { despejar(); juntar(texto, classe); aparar(); rolar(); }
   // com substituir (plt.show(substituir=True)), o gráfico novo fica no lugar do último desses: dá uma animação
   let figAnim = null;
   function mostrarFigura(png, subst) {
     if (subst && figAnim && figAnim.isConnected) { figAnim.src = "data:image/png;base64," + png; return; }
     const img = document.createElement("img"); img.src = "data:image/png;base64," + png; img.alt = "Gráfico";
-    saida.appendChild(img); img.onload = () => { saida.scrollTop = saida.scrollHeight; };
+    saida.appendChild(img); img.onload = () => { rolar(); };
     figAnim = subst ? img : null;
   }
   // modo CASIO: o ecrã da calculadora (384 × 192); dentro da mesma execução, cada show_screen() atualiza o mesmo ecrã
@@ -1656,7 +1670,7 @@ ${body}
       saida.appendChild(telaAtual);
     }
     telaAtual.getContext("2d").putImageData(new ImageData(px, 384, 192), 0, 0);
-    saida.scrollTop = saida.scrollHeight;
+    rolar();
   }
   const setEstado = (t, c) => { estado.textContent = t; estado.className = c || ""; };
 
@@ -1766,7 +1780,7 @@ ${body}
   function fecharPassos() {
     if (!P) return;
     P = null; pintarLinhas([]);
-    $("passos").hidden = true; saida.hidden = false; document.body.classList.remove("passo"); editor.refresh(); saida.scrollTop = saida.scrollHeight;
+    $("passos").hidden = true; saida.hidden = false; document.body.classList.remove("passo"); editor.refresh(); rolar();
   }
   const nomeQuadro = q => q.f ? `${q.f}()` : "Programa principal";
   // dentro das listas, os números com muitas casas ficam cortados (o valor completo aparece com o rato por cima)
@@ -1871,7 +1885,7 @@ ${body}
       clearTimeout(timerPedir); document.body.classList.add("pedir");
       saida.scrollTop += linha.getBoundingClientRect().top - saida.getBoundingClientRect().top - 60;
       setEstado("Escreve o valor e carrega em OK.");
-    } else saida.scrollTop = saida.scrollHeight;
+    } else rolar();
     const ponte = $("ponte"); if (ponte.value) { inp.value = ponte.value; ponte.value = ""; }   // o que se escreveu antes de o campo aparecer
     inp.focus();
     ok.onclick = () => inp.onkeydown({ key: "Enter" });
@@ -1891,7 +1905,7 @@ ${body}
     clearTimeout(timerPedir);
     timerPedir = setTimeout(() => {
       if (campo || !document.body.classList.contains("pedir")) return;
-      document.body.classList.remove("pedir"); editor.refresh(); saida.scrollTop = saida.scrollHeight;
+      document.body.classList.remove("pedir"); editor.refresh(); rolar();
     }, 400);
   }
   function fecharCampo() { sairPedir(); if (campo) { campo.textContent = campo.firstChild.textContent + "\n"; campo.className = ""; campo = null; } }
@@ -1986,7 +2000,7 @@ ${body}
     const n = [...msg.matchAll(/File "<exec>", line (\d+)/g)].pop();   // a linha mais funda do programa do aluno
     const caixa = document.createElement("span"); caixa.className = "ajuda";
     caixa.innerHTML = `<b>${n ? `<button title="Ir para a linha">Linha ${n[1]}</button>: ` : ""}${troca(esc(regra[2]))}</b>${troca(regra[3])}`;
-    saida.appendChild(caixa); saida.scrollTop = saida.scrollHeight;
+    saida.appendChild(caixa); rolar();
     if (n) {
       const i = Math.min(+n[1], editor.lineCount()) - 1;
       marca = editor.addLineClass(i, "background", "linha-erro");
