@@ -21,9 +21,9 @@
 -->
 <style>
   :root { --bg: #ffffff; --ink: #1d2130; --muted: #5b6475; --line: #d5d9e0; --soft: #f3f4f7; --accent: #170C3A;
-          --verde: #168c28; --rosa: #d65480; --azul: #148cbe; --vazia: #fdba74; }
+          --verde: #168c28; --rosa: #d65480; --azul: #148cbe; --vazia: #8da2bb; }
   html.escuro { --bg: #15161a; --ink: #eceff4; --muted: #a3abb9; --line: #3a3e48; --soft: #22242b; --accent: #FB9E07;
-                --verde: #4ade80; --rosa: #f472b6; --azul: #38bdf8; --vazia: #c2410c; }
+                --verde: #4ade80; --rosa: #f472b6; --azul: #38bdf8; --vazia: #64748b; }
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; }
   body { background: var(--bg); color: var(--ink); font-family: "Atkinson Hyperlegible", system-ui, sans-serif;
@@ -108,7 +108,7 @@
     <label class="op"><input type="checkbox" id="o-todos"> todos os cubinhos (ténues)</label>
     <label class="op"><input type="checkbox" id="o-pontos"> só os centros (pontos)</label>
     <label class="op"><input type="checkbox" id="o-planos"> planos <span id="eqplano"></span></label>
-    <div class="op"><label class="op"><input type="checkbox" id="o-vazias" checked> colunas sem favorável</label><label class="op" style="margin-left:auto"><input type="checkbox" id="o-vaz3d" checked> em 3D</label></div>
+    <div class="op"><label class="op"><input type="checkbox" id="o-vazias" checked> cubinhos sem favoráveis</label><label class="op" style="margin-left:auto"><input type="checkbox" id="o-vaz3d" checked> em 3D</label></div>
     <div class="vistas">
       <button type="button" id="v-persp" title="Vista em perspetiva">perspetiva</button>
       <button type="button" id="v-cima" title="Vista de cima">de cima</button>
@@ -284,14 +284,18 @@ function construir(manterVista) {
     const q = new T.InstancedMesh(new T.PlaneGeometry(0.96, 0.96).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: cor("--vazia"), side: T.DoubleSide }), vaz.length);
     vaz.forEach(([v, a], k) => { mat4.makeTranslation(v, y0 - 0.01, -a); q.setMatrixAt(k, mat4); });
     gv.add(q);
-    if ($("o-vaz3d").checked) {   // a coluna inteira (R cubinhos), translúcida, com as arestas (pedido do utilizador)
-      const gc = new T.BoxGeometry(0.96, R, 0.96);
-      const cc = new T.InstancedMesh(gc, new T.MeshLambertMaterial({ color: cor("--vazia"), transparent: true, opacity: 0.28, depthWrite: false }), vaz.length);
-      vaz.forEach(([v, a], k) => { mat4.makeTranslation(v, (R + 1) / 2, -a); cc.setMatrixAt(k, mat4); });
+    if ($("o-vaz3d").checked) {   // em 3D: os R cubinhos de cada coluna, sobrepostos, ou só os centros (pedido do utilizador)
+      const n = vaz.length * R;
+      const gq = pontos ? new T.SphereGeometry(0.2, 16, 12) : new T.BoxGeometry(0.9, 0.9, 0.9);
+      const cc = new T.InstancedMesh(gq, new T.MeshLambertMaterial({ color: cor("--vazia"), transparent: true, opacity: pontos ? 0.85 : 0.3, depthWrite: false }), n);
+      let k = 0;
+      for (const [v, a] of vaz) for (let r = 1; r <= R; r++) { mat4.setPosition(P(v, r, a)); cc.setMatrixAt(k++, mat4); }
       cc.renderOrder = 4; gv.add(cc);
-      const ea = [];
-      for (const [v, a] of vaz) { const c = P(v, (R + 1) / 2, a); for (const [i, j] of ar) ea.push(...[i, j].map(t => c.clone().add(new T.Vector3(cantos[t][0] * 0.48, cantos[t][1] * R / 2, cantos[t][2] * 0.48)))); }
-      gv.add(linhas(ea, cor("--vazia"), { opacity: 0.9 }));
+      if (!pontos) {
+        const ea = [];
+        for (const [v, a] of vaz) for (let r = 1; r <= R; r++) { const c = P(v, r, a); for (const [i, j] of ar) ea.push(c.clone().addScaledVector(new T.Vector3(...cantos[i]), h), c.clone().addScaledVector(new T.Vector3(...cantos[j]), h)); }
+        gv.add(linhas(ea, cor("--vazia"), { opacity: 0.75 }));
+      }
     }
   }
 
