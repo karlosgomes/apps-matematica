@@ -541,7 +541,7 @@ def _gravar(codigo, MAX):
         ids.clear(); levantou.clear(); anterior[0] = None
 </script>
 <script type="text/plain" id="worker">
-importScripts("https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js");
+importScripts("https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pyodide.js");
 let py, ctl = null, bytes = null, mplPronto = false;
 // Travão da saída (2026-12-17): um ciclo infinito com print enchia a página de mensagens e o «Parar» não respondia.
 // Cada envio tem um custo; se a página tiver mais de 2000 por mostrar, o programa espera por ela.
@@ -613,7 +613,7 @@ onmessage = async e => {
   const m = e.data;
   if (m.tipo === "iniciar") {
     try {
-      py = await loadPyodide({ indexURL: "https://cdn.jsdelivr.net/pyodide/v0.26.4/full/" });
+      py = await loadPyodide({ indexURL: "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/" });
       py.setStdout({ batched: t => enviar("out", t + "\n") });
       py.setStderr({ batched: t => enviar("err", t + "\n") });
       py.registerJsModule("_pagina", { input: pedirInput, dormir, figura: (png, subst) => { soltar(); postMessage({ tipo: "fig", png, subst: !!subst }); }, passos: json => { soltar(); postMessage({ tipo: "passos", json }); } });
